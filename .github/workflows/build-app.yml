@@ -1,4 +1,4 @@
-name: Build app
+name: Build app - Shis Windows portable
 
 # Builds Concat - the Slint window, `src/crates/concat` - for every
 # platform and architecture it ships on, each on a runner of that
@@ -49,40 +49,12 @@ name: Build app
 # the export run included, without a tag or a release. Its bundles stay
 # artifacts of the run; nothing is published.
 on:
+  push:
+    branches: [shis/direct-effects-0.2.14]
   workflow_dispatch:
-    inputs:
-      ref:
-        description: The ref to build (main when empty)
-        type: string
-        default: ""
-  workflow_call:
-    inputs:
-      ref:
-        description: The ref to build, when it is not the one this runs on
-        type: string
-        default: ""
-    secrets:
-      APPLE_CERTIFICATE_P12:
-        description: Base64 of a Developer ID Application .p12
-        required: false
-      APPLE_CERTIFICATE_PASSWORD:
-        required: false
-      APPLE_SIGNING_IDENTITY:
-        description: "The identity to sign with, e.g. Developer ID Application: Name (TEAMID)"
-        required: false
-      APPLE_ID:
-        required: false
-      APPLE_TEAM_ID:
-        required: false
-      APPLE_APP_PASSWORD:
-        description: An app-specific password for notarytool
-        required: false
-      WINDOWS_CERTIFICATE_PFX:
-        description: Base64 of an Authenticode code-signing .pfx
-        required: false
-      WINDOWS_CERTIFICATE_PASSWORD:
-        description: The .pfx's password
-        required: false
+
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -125,40 +97,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # `ffmpeg` and `ort` name the target the way each project's
-          # release archives do.
-          - platform: macos
-            arch: arm64
-            os: macos-15
-            target: aarch64-apple-darwin
-          - platform: macos
-            arch: x86_64
-            os: macos-15-intel
-            target: x86_64-apple-darwin
-            # No `ggml` row: built as 0.2.7 was, with no AVX2. This bundle
-            # runs on macOS 12 again, and so on the 2013 Mac Pro, whose Ivy
-            # Bridge has AVX and nothing newer; Intel Macs are about one
-            # download in a hundred, and slower captions there beat a crash.
-          # 22.04, not latest: the binary links the build machine's glibc,
-          # so the oldest supported runner is what keeps it runnable on
-          # older distributions.
-          - platform: linux
-            arch: x86_64
-            os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            ffmpeg: linux64
-            ort: x64
-            nfpm: amd64
-            appimage: x86_64
-            ggml: variants
-          - platform: linux
-            arch: aarch64
-            os: ubuntu-22.04-arm
-            target: aarch64-unknown-linux-gnu
-            ffmpeg: linuxarm64
-            ort: aarch64
-            nfpm: arm64
-            appimage: aarch64
           - platform: windows
             arch: x86_64
             os: windows-2022
@@ -170,11 +108,6 @@ jobs:
             inno: x64compatible
             wix: x64
             ggml: variants
-          # No Windows on ARM until its program starts: v0.2.7-rc.4's
-          # concat.exe died with an access violation on `--version` (#326).
-          # Its row was platform windows, arch aarch64, os windows-11-arm,
-          # target aarch64-pc-windows-msvc, ffmpeg winarm64, ort
-          # win-arm64, llvm woa64, vc and inno and wix arm64.
     runs-on: ${{ matrix.os }}
     # The slowest target is Intel macOS, whose build alone ran past an hour
     # in v0.2.7-rc.1. The steps that can hang have timeouts of their own,
@@ -229,7 +162,7 @@ jobs:
       # started by hand builds main and publishes it under the tag's name.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ github.sha }}
       # The toolchain src/rust-toolchain.toml pins, installed by name, so the
       # runner never also fetches a stable it will not use.
       - name: The pinned toolchain
@@ -1059,58 +992,6 @@ jobs:
           }
           Get-ChildItem $dir | Format-Table Name, Length
 
-      # Authenticode, with the repository's certificate when it has one:
-      # every program and DLL in the folder that does not already carry a
-      # valid signature (Microsoft's ONNX Runtime does, and keeps it), here,
-      # and the installers in the step after the checks. Unsigned files
-      # are what Smart App Control refuses to load ("Bad Image", 0xc0e90002,
-      # #306, #311), and an unsigned DLL is refused even beside a signed
-      # program. SmartScreen and the UAC prompt name the publisher instead
-      # of warning about an unknown one. A fork's build is unsigned.
-      #
-      # The certificate is imported into the user's store and signtool is
-      # told its thumbprint, so the password never reaches a command line:
-      # it goes from the environment to the import as a SecureString. The
-      # store is emptied of it again in the last step, whatever happens.
-      - name: Sign (Windows)
-        if: matrix.platform == 'windows'
-        shell: pwsh
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-          CERT_PFX: ${{ secrets.WINDOWS_CERTIFICATE_PFX }}
-          CERT_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
-        run: |
-          $ErrorActionPreference = "Stop"
-          if (-not $env:CERT_PFX) {
-            Write-Host "No signing certificate: the build is unsigned."
-            exit 0
-          }
-          $pfx = "$env:RUNNER_TEMP\cert.pfx"
-          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_PFX))
-          $password = ConvertTo-SecureString $env:CERT_PASSWORD -AsPlainText -Force
-          $flags = [Security.Cryptography.X509Certificates.X509KeyStorageFlags]"UserKeySet, PersistKeySet"
-          $cert = [Security.Cryptography.X509Certificates.X509Certificate2]::new($pfx, $password, $flags)
-          Remove-Item -Force $pfx
-          if (-not $cert.HasPrivateKey) { throw "the certificate came in without its private key" }
-          $store = [Security.Cryptography.X509Certificates.X509Store]::new("My", "CurrentUser")
-          $store.Open("ReadWrite")
-          $store.Add($cert)
-          $store.Close()
-          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
-            Sort-Object FullName -Descending | Select-Object -First 1
-          if (-not $signtool) { throw "signtool.exe is not in the Windows SDK" }
-          "SIGNTOOL=$($signtool.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
-          "SIGNING_THUMBPRINT=$($cert.Thumbprint)" | Out-File -FilePath $env:GITHUB_ENV -Append
-          $dir = "stage\Concat-$env:VERSION-windows-${{ matrix.arch }}"
-          $unsigned = Get-ChildItem $dir -Recurse -File -Include *.exe, *.dll |
-            Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -ne "Valid" }
-          foreach ($file in $unsigned) {
-            & $signtool.FullName sign /sha1 $cert.Thumbprint /s My /fd SHA256 `
-              /tr http://timestamp.digicert.com /td SHA256 /d Concat $file.FullName
-            if ($LASTEXITCODE -ne 0) { throw "signtool failed on $($file.Name)" }
-          }
-          Write-Host "Signed $(@($unsigned).Count) files."
-
       # The staged folder, launched before any installer is made of it:
       # every DLL it imports is in it or is Windows' own; `--version` and
       # `--smoke` exit 0 with only Windows on the path; and on x86_64,
@@ -1164,58 +1045,27 @@ jobs:
         # llvm-objdump from the LLVM installed above, on the path.
         run: scripts/ci/isa-scan.sh "stage/Concat-${VERSION}-windows-${{ matrix.arch }}"
 
-      # The installers, from the checked folder: Inno Setup's .exe and
-      # WiX's .msi, each signed when the folder was.
-      - name: Installers (Windows)
-        if: matrix.platform == 'windows'
+      # Portable build: keep the checked folder and its license notices.
+      # No installer or signing credentials are required.
+      - name: Portable build notes
         shell: pwsh
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          $ErrorActionPreference = "Stop"
-          $name = "Concat-$env:VERSION-windows-${{ matrix.arch }}"
-          function Sign($file) {
-            if (-not $env:SIGNING_THUMBPRINT) { return }
-            & $env:SIGNTOOL sign /sha1 $env:SIGNING_THUMBPRINT /s My /fd SHA256 `
-              /tr http://timestamp.digicert.com /td SHA256 /d Concat $file
-            if ($LASTEXITCODE -ne 0) { throw "signtool failed on $file" }
-          }
-          # The installer, from that folder: Inno Setup, which the x64
-          # image carries and the ARM image is given. See
-          # assets/windows/concat.iss.
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) {
-            Write-Host "Installing Inno Setup"
-            choco install innosetup --no-progress -y | Out-Null
-          }
-          if (-not (Test-Path $iscc)) { throw "Inno Setup is not at $iscc" }
-          & $iscc "/DVersion=$env:VERSION" "/DArch=${{ matrix.inno }}" "/DSuffix=${{ matrix.arch }}" `
-            "/DStage=$PWD\stage\$name" "/DOut=$PWD\stage" assets\windows\concat.iss
-          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with $LASTEXITCODE" }
-          if (-not (Test-Path "stage\$name-setup.exe")) { throw "stage\$name-setup.exe is not there" }
-          Sign "stage\$name-setup.exe"
-          # And the .msi, with WiX, for the machines an administrator
-          # deploys to. See assets/windows/concat.wxs.
-          dotnet tool install --global wix --version $env:WIX_VERSION | Out-Null
-          # No .wixpdb: everything in stage/ is published, and a debug
-          # database for the installer is nothing a release should carry.
-          wix build -arch ${{ matrix.wix }} -pdbtype none "-d" "Version=$env:VERSION" "-d" "Root=$PWD" "-d" "Stage=$PWD\stage\$name" `
-            -o "stage\$name.msi" assets\windows\concat.wxs
-          if ($LASTEXITCODE -ne 0) { throw "WiX failed with $LASTEXITCODE" }
-          if (-not (Test-Path "stage\$name.msi")) { throw "stage\$name.msi is not there" }
-          Sign "stage\$name.msi"
-          # The folder itself is not published: the two installers are.
-          Remove-Item -Recurse -Force "stage\$name"
-
-      # The signing certificate out of the user's store again, whether the
-      # steps above passed or not.
-      - name: Forget the certificate (Windows)
-        if: always() && matrix.platform == 'windows' && env.SIGNING_THUMBPRINT != ''
-        shell: pwsh
-        run: Remove-Item -Force -DeleteKey "Cert:\CurrentUser\My\$env:SIGNING_THUMBPRINT"
+          $dir = "stage\Concat-$env:VERSION-windows-${{ matrix.arch }}"
+          @'
+          Shis Concat - experimental fork of Concat 0.2.14.
+          Extract all files and launch concat.exe.
+          Select an image, video or text clip and open its Effects tab.
+          Apply effects from that tab to the selected clip; the left
+          library still creates timeline effect layers.
+          This portable build is unsigned and shares Concat's project
+          and preference format. Close the official editor first.
+          Source: https://github.com/cyannick056-spec/Shis-Concat/tree/shis/direct-effects-0.2.14
+          '@ | Set-Content -LiteralPath "$dir\SHIS-README.txt" -Encoding UTF8
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Concat-${{ matrix.platform }}-${{ matrix.arch }}
-          path: stage/*
+          name: Shis-Concat-0.2.14-Windows-x64-Portable
+          path: stage/Concat-*-windows-x86_64/*
           if-no-files-found: error
