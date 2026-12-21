@@ -324,13 +324,10 @@ export component ConfigPane inherits Rectangle {
     /// its strength and ramps, then its chain and the sound library -
     /// the Audio effects page a sound clip has, over everything heard.
     property <bool> is-sound-layer: root.selected.kind == ClipKind.sound-layer;
-    /// Effects are laid on the timeline as layers now, so a clip's own
-    /// chain is not something to go looking for: its tab shows only on a
-    /// clip that already carries one - from an older project, a template,
-    /// the API - so that chain can still be seen, tuned and taken off.
-    /// The colour panel's own package and the chroma key have homes of
-    /// their own (Adjust, the cutout), so they do not count as a chain: a
-    /// clip only graded or keyed has no Effects tab to go looking in.
+    /// The timeline library still creates effect layers. The per-clip
+    /// Effects tab remains available on pictures and titles so a user
+    /// can add a package to just the selected clip. The colour panel
+    /// and chroma key retain their existing controls.
     pure function own-link(id: string) -> bool {
         return id == "concat.adjust" || id == "concat.chroma-key";
     }
@@ -338,15 +335,15 @@ export component ConfigPane inherits Rectangle {
         || (root.applied-visual.length > 0 && !root.own-link(root.applied-visual[0].id))
         || (root.applied-visual.length > 1 && !root.own-link(root.applied-visual[1].id));
     property <[string]> tabs: root.selected.batch-volume ? ["Audio"]
-        : root.is-text ? (root.has-chain ? ["Text", "Effects"] : ["Text"])
+        : root.is-text ? ["Text", "Effects"]
         : root.is-layer ? ["Filter"]
         : root.is-sound-layer ? ["Audio"]
         : root.is-shape ? ["Video"]
-        : root.is-image ? (root.has-chain ? ["Video", "Effects"] : ["Video"])
+        : root.is-image ? ["Video", "Effects"]
         : root.is-audio ? ["Audio"]
         // A video without sound has nothing for an Audio tab to set.
-        : !root.selected.has-sound ? (root.has-chain ? ["Video", "Effects"] : ["Video"])
-        : root.has-chain ? ["Video", "Audio", "Effects"] : ["Video", "Audio"];
+        : !root.selected.has-sound ? ["Video", "Effects"]
+        : ["Video", "Audio", "Effects"];
     /// The same tabs in the interface's language. `tabs` stays English,
     /// because the panels are picked by comparing against it.
     ///
@@ -360,18 +357,14 @@ export component ConfigPane inherits Rectangle {
     property <[string]> tabs-shown;
     pure function strip-labels() -> [string] {
         return root.selected.batch-volume ? [I18n.t("common.audio")]
-        : root.is-text ? (root.has-chain ? [I18n.t("common.text"), I18n.t("common.effects")]
-            : [I18n.t("common.text")])
+        : root.is-text ? [I18n.t("common.text"), I18n.t("common.effects")]
         : root.is-layer ? [I18n.t("configPane.filter")]
         : root.is-sound-layer ? [I18n.t("common.audio")]
         : root.is-shape ? [I18n.t("configPane.vectorImage")]
-        : root.is-image ? (root.has-chain ? [I18n.t("common.video"), I18n.t("common.effects")]
-            : [I18n.t("common.video")])
+        : root.is-image ? [I18n.t("common.video"), I18n.t("common.effects")]
         : root.is-audio ? [I18n.t("common.audio")]
-        : !root.selected.has-sound ? (root.has-chain ? [I18n.t("common.video"), I18n.t("common.effects")]
-            : [I18n.t("common.video")])
-        : root.has-chain ? [I18n.t("common.video"), I18n.t("common.audio"), I18n.t("common.effects")]
-            : [I18n.t("common.video"), I18n.t("common.audio")];
+        : !root.selected.has-sound ? [I18n.t("common.video"), I18n.t("common.effects")]
+        : [I18n.t("common.video"), I18n.t("common.audio"), I18n.t("common.effects")];
     }
     property <string> strip-key: root.tabs.length + ":" + root.tabs[0] + ":"
         + (root.tabs.length > 1 ? root.tabs[1] : "") + ":"
@@ -390,7 +383,7 @@ export component ConfigPane inherits Rectangle {
     /// a video's third tab on a title — so the index is pulled back in when the
     /// shape of the strip changes, and left alone when it has not.
     property <ClipKind> strip-kind;
-    // Taking a clip's last effect off takes its tab away under you.
+    // Keep the selected tab in range if the chain changes.
     changed has-chain => { root.tab = Math.min(root.tab, root.tabs.length - 1); }
     // From a video with sound to one without, or back, the tabs after
     // Video move up or down one: start again on the first rather than
@@ -1045,12 +1038,12 @@ export component ConfigPane inherits Rectangle {
                     }
                 }
 
-                // The picture's chain. Filters are not in it: a filter is a
-                // layer on the lanes, edited in its own panel.
+                // The picture's chain and its per-clip library. Timeline
+                // effect layers keep their existing independent behaviour.
                 if root.showing == "Effects": PresetStack {
                     noun: I18n.t("common.effect");
                     library-title: I18n.t("common.effects");
-                    library: false;
+                    library: !root.is-layer;
                     empty-note: I18n.t("configPane.noEffectClipYet");
                     shelf: 1;
                     group-labels: root.effect-groups;
