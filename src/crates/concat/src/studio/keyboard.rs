@@ -38,6 +38,8 @@ impl Studio {
             // of the playhead.
             "delete-left" => self.delete_to_playhead(PlayheadSide::Left),
             "delete-right" => self.delete_to_playhead(PlayheadSide::Right),
+            // C: the picture selected is cropped on the monitor, or let go.
+            "crop" => self.toggle_crop(),
             "select-all" => self.select_all(),
             // The phone's way out of the clip tools: nothing selected, the
             // way a press on an empty lane leaves it.
@@ -165,6 +167,78 @@ impl Studio {
         };
         match action {
             "copy" => self.copy_clips(Some(id)),
+            // The frame seen on the reference clip, independent of the normal clipboard.
+            "shis-copy-framing" => {
+                if matches!(self.kind(&clip), Kind::Image | Kind::Video) {
+                    let at = doc_view::content_at(&clip, doc_view::tick(f64::from(self.playhead)));
+                    self.framing_clipboard = Some((
+                        doc_view::value_at(&clip.picture.scale, at),
+                        doc_view::value_at(&clip.picture.offset_x, at),
+                        doc_view::value_at(&clip.picture.offset_y, at),
+                    ));
+                    self.notify(&t("studio.shisFramingCopied"), false);
+                }
+            }
+            "shis-paste-framing" => {
+                let Some((scale, x, y)) = self.framing_clipboard else {
+                    return;
+                };
+                self.flush_commit();
+                let ids = if self.selection.iter().any(|held| held == id) {
+                    self.selection.clone()
+                } else {
+                    vec![id.to_owned()]
+                };
+                let mut skipped = 0;
+                let mut commands = Vec::new();
+                for target in &ids {
+                    let Some(picture) = self.clip(target) else {
+                        skipped += 1;
+                        continue;
+                    };
+                    // Don't replace handmade motion, or touch a locked or non-picture track.
+                    if self.lane_locked(picture.lane)
+                        || !matches!(self.kind(picture), Kind::Image | Kind::Video)
+                        || !picture.picture.scale.keys.is_empty()
+                        || !picture.picture.offset_x.keys.is_empty()
+                        || !picture.picture.offset_y.keys.is_empty()
+                    {
+                        skipped += 1;
+                        continue;
+                    }
+                    let Some(item) = doc_view::parse::<ItemId>(target) else {
+                        skipped += 1;
+                        continue;
+                    };
+                    commands.push(Command::SetClipTransform {
+                        item,
+                        offset_x: Some(x),
+                        offset_y: Some(y),
+                        scale: Some(scale),
+                        rotation: None,
+                        stretch_x: None,
+                        stretch_y: None,
+                    });
+                }
+                let count = commands.len();
+                if count == 0 {
+                    self.notify(&t("studio.shisNoFramingTargets"), true);
+                    return;
+                }
+                let command = if count == 1 {
+                    commands.remove(0)
+                } else {
+                    Command::Batch { commands }
+                };
+                self.apply(command);
+                if skipped > 0 {
+                    self.notify(
+                        &format!("{}: {} · {}: {}", t("studio.shisFramingPasted"), count,
+                            t("studio.shisFramingSkipped"), skipped), false);
+                } else {
+                    self.notify(&format!("{}: {}", t("studio.shisFramingPasted"), count), false);
+                }
+            }
             "duplicate" => self.duplicate_selected(),
             // Pasted after the clip that was right-clicked, on its lane.
             "paste" => self.paste_clips(Some(id)),

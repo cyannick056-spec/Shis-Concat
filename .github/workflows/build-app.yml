@@ -1,4 +1,4 @@
-name: Build app - Shis Windows portable
+name: Build app - Shis editing tools Windows portable
 
 # Builds Concat - the Slint window, `src/crates/concat` - for every
 # platform and architecture it ships on, each on a runner of that
@@ -50,7 +50,7 @@ name: Build app - Shis Windows portable
 # artifacts of the run; nothing is published.
 on:
   push:
-    branches: [shis/direct-effects-0.2.14]
+    branches: [shis/editor-tools-0.2.14]
   workflow_dispatch:
 
 permissions:
@@ -1059,13 +1059,17 @@ jobs:
           Select an image, video or text clip and open its Effects tab.
           Apply effects from that tab to the selected clip; the left
           library still creates timeline effect layers.
+          C: visual crop; drag edges, choose aspect ratio, Enter to accept.
+          Right-click a reference clip to copy framing, select clips, and
+          paste framing to selection. Animated transform clips are skipped.
+          Effects > Shis - Esquinas redondeadas: adjustable corner radius.
           This portable build is unsigned and shares Concat's project
           and preference format. Close the official editor first.
-          Source: https://github.com/cyannick056-spec/Shis-Concat/tree/shis/direct-effects-0.2.14
+          Source: https://github.com/cyannick056-spec/Shis-Concat/tree/shis/editor-tools-0.2.14
           '@ | Set-Content -LiteralPath "$dir\SHIS-README.txt" -Encoding UTF8
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Shis-Concat-0.2.14-Windows-x64-Portable
+          name: Shis-Concat-0.2.14-Editor-Tools-Windows-x64-Portable
           path: stage/Concat-*-windows-x86_64/*
           if-no-files-found: error

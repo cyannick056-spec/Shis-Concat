@@ -631,12 +631,21 @@ export component App inherits Window {
         // same callback. False lets the key go on up, so Escape still
         // closes a popup and Tab still moves focus.
         key-pressed(event) => {
+            if (event.text == Key.Control || event.text == Key.ControlR
+                || event.text == Key.Meta || event.text == Key.MetaR) {
+                Editor.command-held = true;
+            }
             // Escape closes the sheet on top, as its × does. A sheet busy
             // with a job keeps itself - its × is gone then too - and the
             // key is spent on it, not passed to the editor underneath.
             // Android's Back is the same key on a phone: unhandled, Slint
             // finishes the activity, so Back with Export or a sheet open
             // quit the app, a running export with it.
+            // Enter finishes a crop on the monitor, as Escape does.
+            if (event.text == Key.Return && Editor.stage-cropping) {
+                Editor.shortcut("crop");
+                return accept;
+            }
             if (event.text == Key.Escape || event.text == Key.Back) {
                 if (root.confirm.open) { root.confirm-dismissed(); return accept; }
                 if (root.relink.open) { root.relink-dismiss(); return accept; }
@@ -666,6 +675,12 @@ export component App inherits Window {
                     if (!root.sheets-fill || !root.captions.running) { root.captions-closed(); }
                     return accept;
                 }
+                // A picture being cropped on the monitor: Escape lets it go,
+                // with what was trimmed kept, as a click elsewhere does.
+                if (event.text == Key.Escape && Editor.stage-cropping) {
+                    Editor.shortcut("crop");
+                    return accept;
+                }
                 // A look being shown over the picture, and nothing above it.
                 if (Editor.library-audition != "") {
                     Editor.library-audition-filter(Editor.library-audition);
@@ -692,6 +707,15 @@ export component App inherits Window {
             if (Editor.key-chord(event.text, event.modifiers.shift, event.modifiers.alt,
                     event.modifiers.control, event.modifiers.meta, root.on-start)) {
                 return accept;
+            }
+            return reject;
+        }
+        // The command key let go: the monitor's grips are the selection's
+        // again. Passed on, as the press was.
+        key-released(event) => {
+            if (event.text == Key.Control || event.text == Key.ControlR
+                || event.text == Key.Meta || event.text == Key.MetaR) {
+                Editor.command-held = false;
             }
             return reject;
         }

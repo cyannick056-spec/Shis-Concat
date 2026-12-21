@@ -393,6 +393,25 @@ export global Editor {
     /// strip goes, and the monitor draws without its header. Rust owns it;
     /// `shortcut("preview-full")` flips it.
     in-out property <bool> preview-full;
+    /// A picture is being cropped on the monitor, and whether the one
+    /// thing selected is a picture that can be. Rust owns both;
+    /// `shortcut("crop")` flips the first.
+    in property <bool> stage-cropping;
+    in property <bool> stage-croppable;
+    /// The shape the crop frame is held to, as the monitor lists them:
+    /// free first, then the source's own, then the set ones. Rust's to
+    /// set; in-out only so the list that shows it can be bound both ways
+    /// and still hear Rust put it back to free.
+    in-out property <int> stage-crop-shape;
+    callback crop-shape-changed(index: int);
+    /// The crop taken off: the whole source back around what is shown.
+    callback crop-reset();
+    /// The platform's command key - Ctrl, or ⌘ on a Mac - is down: a
+    /// picture's grips on the monitor trim while it is, and its frame says
+    /// so. Kept by the window's key handler, and put right by the monitor
+    /// from the pointer, since a key let go in another window is never
+    /// heard here.
+    in-out property <bool> command-held;
     /// The preview axis: the monitor shows the frame under the pointer as
     /// it crosses the lanes, the playhead staying put. A remembered
     /// preference, which Rust owns; `preview-axis-audio` is whether the
