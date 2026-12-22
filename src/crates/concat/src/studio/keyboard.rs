@@ -167,6 +167,26 @@ impl Studio {
         };
         match action {
             "copy" => self.copy_clips(Some(id)),
+            // The menu's actual target, not whichever clip happened to be selected before.
+            "shis-clip-effects" | "shis-clip-effects-own" => {
+                if self.lane_locked(clip.lane)
+                    || !matches!(self.kind(&clip), Kind::Image | Kind::Video)
+                {
+                    return;
+                }
+                self.flush_commit();
+                self.end_audition();
+                self.selection = vec![id.to_owned()];
+                self.transition_selected = None;
+                if self.playhead < doc_view::start_s(&clip) as f32
+                    || self.playhead >= doc_view::end_s(&clip) as f32
+                {
+                    self.pause();
+                    self.seek(doc_view::start_s(&clip) as f32);
+                }
+                self.library_group(1, if action == "shis-clip-effects-own" { 0 } else { -1 });
+                self.inspector_jump = (self.inspector_jump.0 + 1, "Effects", "Effects");
+            }
             // The frame seen on the reference clip, independent of the normal clipboard.
             "shis-copy-framing" => {
                 if matches!(self.kind(&clip), Kind::Image | Kind::Video) {

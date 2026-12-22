@@ -353,6 +353,8 @@ pub struct Preferences {
     pub caption_language: Option<String>,
     /// Shis: position preset for newly generated captions (bottom, centre, top).
     pub shis_caption_placement: usize,
+    /// Custom X/Y offsets as output-frame fractions, centred at zero.
+    pub shis_caption_custom: [f64; 2],
     /// The caption style captions are set in, by id; `None` and a style no
     /// longer installed are Classic.
     pub caption_look: Option<String>,

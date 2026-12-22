@@ -1919,6 +1919,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     editor.on_stage_pressed(on_window!(|state, x: f32, y: f32, additive: bool| {
         state.stage_pressed(x, y, additive);
     }));
+    editor.on_shis_stage_effects(on_window!(|state, x: f32, y: f32, own: bool| {
+        state.shis_stage_effects(x, y, own);
+    }));
     editor.on_stage_double_pressed(on_window!(|state, x: f32, y: f32| {
         state.stage_double_pressed(x, y);
     }));

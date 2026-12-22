@@ -154,6 +154,7 @@ struct Subject {
     speed: f64,
     /// The look chosen when the run began.
     look: (f64, f64),
+    offset_x: f64,
     /// The transcriber model, and the thirty-second windows whisper reads
     /// the sound in: what the run's timing is kept by.
     model: String,
@@ -201,6 +202,7 @@ pub struct CaptionsPane {
     /// short line, 2 two lines, 3 one word.
     pub split: usize,
     pub placement: usize,
+    pub shis_custom: [f64; 2],
     pub running: bool,
     /// How far the running transcription looks.
     pub pace: Pace,
@@ -290,9 +292,21 @@ impl CaptionsPane {
             }
             CaptionsMsg::SplitChanged(index) => self.split = (index.max(0) as usize).min(3),
             CaptionsMsg::PlacementChanged(index) => {
-                self.placement = (index.max(0) as usize).min(CAPTION_OFFSETS.len() - 1);
-                studio.prefs.shis_caption_placement = self.placement;
-                studio.prefs.save(&studio.host.dirs);
+                if index == 4 {
+                    studio.pause();
+                    studio.end_hover();
+                    studio.crop_mode = None;
+                    studio.cancel_colour_pick();
+                    studio.shis_caption_pick = true;
+                    // A compact modal cannot stay over the preview while picking.
+                    self.open = false;
+                    studio.notify(&t("studio.shisCaptionPickHint"), false);
+                } else {
+                    self.placement = (index.max(0) as usize).min(3);
+                    studio.prefs.shis_caption_placement = self.placement;
+                    studio.prefs.save(&studio.host.dirs);
+                    studio.shis_caption_pick = false;
+                }
             }
             CaptionsMsg::Begin => {
                 if self.from_voice {
@@ -358,7 +372,7 @@ impl CaptionsPane {
                                 subject.start
                             );
                             let _told = crate::studio::Asked::told();
-                            studio.apply(Command::Batch { commands });
+                            studio.shis_place_captions(commands, subject.offset_x);
                             studio.notify(&tf("captions.addedCaptions", &[&count]), false);
                         }
                     }
@@ -588,7 +602,7 @@ impl CaptionsPane {
             crate::studio::file_name_of(&path.to_string_lossy())
         );
         let _told = crate::studio::Asked::told();
-        studio.apply(Command::Batch { commands });
+        studio.shis_place_captions(commands, self.offset_x());
         studio.notify(&tf("captions.addedCaptions", &[&count]), false);
     }
 
@@ -715,7 +729,8 @@ impl CaptionsPane {
                 .caption_language
                 .clone()
                 .filter(|code| language_row(Some(code)) > 0),
-            placement: studio.prefs.shis_caption_placement.min(CAPTION_OFFSETS.len() - 1),
+            placement: studio.prefs.shis_caption_placement.min(3),
+            shis_custom: studio.prefs.shis_caption_custom.map(|v| if v.is_finite() { v.clamp(-0.5, 0.5) } else { 0.0 }),
             timings: std::mem::take(&mut self.timings),
             shown: self.shown,
             ..CaptionsPane::default()
@@ -739,7 +754,21 @@ impl CaptionsPane {
 
     /// The chosen vertical placement and the middle size, before the style's own.
     fn look(&self) -> (f64, f64) {
-        (CAPTION_OFFSETS[self.placement.min(CAPTION_OFFSETS.len() - 1)], CAPTION_SIZES[1])
+        let y = if self.placement == 3 { self.shis_custom[1] }
+            else { CAPTION_OFFSETS[self.placement.min(CAPTION_OFFSETS.len() - 1)] };
+        (y, CAPTION_SIZES[1])
+    }
+
+    fn offset_x(&self) -> f64 {
+        if self.placement == 3 { self.shis_custom[0] } else { 0.0 }
+    }
+
+    pub fn set_shis_position(&mut self, x: f32, y: f32) {
+        self.placement = 3;
+        self.shis_custom = [
+            f64::from(x.clamp(0.0, 1.0)) - 0.5,
+            f64::from(y.clamp(0.0, 1.0)) - 0.5,
+        ];
     }
 
     /// The script as titles, one after another from the playhead.
@@ -776,7 +805,7 @@ impl CaptionsPane {
             studio.playhead
         );
         let _told = crate::studio::Asked::told();
-        studio.apply(Command::Batch { commands });
+        studio.shis_place_captions(commands, self.offset_x());
         studio.notify(&tf("captions.addedCaptions", &[&count]), false);
     }
 
@@ -852,6 +881,7 @@ impl CaptionsPane {
             start: doc_view::start_s(&clip),
             speed,
             look: self.look(),
+            offset_x: self.offset_x(),
             model,
             windows,
         });
@@ -1310,6 +1340,9 @@ mod tests {
         assert_eq!(pane.look().0, super::CAPTION_OFFSETS[2]);
         pane.placement = usize::MAX;
         assert_eq!(pane.look().0, super::CAPTION_OFFSETS[2]);
+        pane.set_shis_position(0.25, 0.75);
+        assert_eq!(pane.offset_x(), -0.25);
+        assert_eq!(pane.look().0, 0.25);
     }
 
     /// A file's cues land as one edit, a short one and a two-line one

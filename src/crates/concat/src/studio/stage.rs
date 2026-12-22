@@ -477,10 +477,33 @@ impl Studio {
             .map(|(id, _)| id)
     }
 
+    /// Open the chain for the topmost unlocked picture at the right-click point.
+    pub fn shis_stage_effects(&mut self, x: f32, y: f32, own: bool) {
+        let Some(id) = self.stage_hit(f64::from(x), f64::from(y)) else {
+            self.notify(&t("studio.shisSelectEffectClip"), true);
+            return;
+        };
+        if self.clip(&id).is_some_and(|clip| matches!(self.kind(clip), Kind::Image | Kind::Video)) {
+            self.clip_action(&id, if own { "shis-clip-effects-own" } else { "shis-clip-effects" });
+        } else {
+            self.notify(&t("studio.shisSelectEffectClip"), true);
+        }
+    }
+
     /// A press on the stage floor: resolve the selection, then arm a move
     /// of everything selected that is under the playhead. Empty stage
     /// clears the selection, as an empty lane does.
     pub fn stage_pressed(&mut self, x: f32, y: f32, additive: bool) {
+        if self.shis_caption_pick {
+            self.shis_caption_pick = false;
+            self.gesture = Gesture::None;
+            self.captions.set_shis_position(x, y);
+            self.prefs.shis_caption_placement = 3;
+            self.prefs.shis_caption_custom = self.captions.shis_custom;
+            self.prefs.save(&self.host.dirs);
+            self.notify(&t("studio.shisCaptionPicked"), false);
+            return;
+        }
         // An armed eyedropper takes the press before a brush or a move.
         if let Some(pick) = self.picking.clone() {
             self.gesture = Gesture::None;

@@ -71,6 +71,12 @@ const ORIGIN: Origin = Origin(0);
 /// gives back on undo and redo.
 pub type Selection = Vec<ItemId>;
 
+#[derive(Clone, Debug)]
+struct HistorySelection {
+    items: Selection,
+    focus_time: Option<f64>,
+}
+
 /// What joins a command to the step before it: the gesture's name and its
 /// generation.
 type GestureKey = (String, u64);
@@ -102,6 +108,8 @@ pub struct Change {
     pub can_undo: bool,
     /// Whether there is something to redo.
     pub can_redo: bool,
+    /// The timeline position at which a restored edit was originally made.
+    pub focus_time: Option<f64>,
 }
 
 /// A save captured on the thread that owns the session, to be written on
@@ -130,7 +138,7 @@ pub struct Session {
     /// The manifest's settings; the name may change under a save.
     settings: ProjectSettings,
     /// The document and its steps.
-    history: History<Model, Command, Selection, GestureKey>,
+    history: History<Model, Command, HistorySelection, GestureKey>,
     /// What the open set aside or put right, for the window to say.
     notes: Vec<Note>,
     /// What making the document of an earlier Concat's project carried
@@ -141,6 +149,7 @@ pub struct Session {
     upgraded: Vec<(String, String)>,
     /// What the window has selected, kept with the next step.
     selection: Selection,
+    edit_focus: Option<f64>,
     /// The generation of every gesture; [`Session::end_gesture`] moves it
     /// on.
     gesture: u64,
@@ -204,6 +213,7 @@ impl Session {
             imported,
             upgraded,
             selection: Vec::new(),
+            edit_focus: None,
             gesture: 0,
         })
     }
@@ -310,11 +320,16 @@ impl Session {
     /// same and [`Session::end_gesture`] has not been called, each command
     /// is joined to the step before, so a drag is one undo step. `None` is
     /// a step of its own.
+    pub fn set_edit_focus(&mut self, seconds: f64) {
+        self.edit_focus = seconds.is_finite().then_some(seconds.max(0.0));
+    }
+
     pub fn apply_within(
         &mut self,
         gesture: Option<&str>,
         command: &Command,
     ) -> Result<Change, String> {
+        let focus_time = self.edit_focus.take();
         let outcome = commands::run(self.history.current(), command, ORIGIN)
             .map_err(|error| error.to_string())?;
         let Some(commit) = outcome.commit else {
@@ -326,7 +341,11 @@ impl Session {
             .selection
             .clone()
             .unwrap_or_else(|| self.selection.clone());
-        let mut entry = Entry::new(vec![command.clone()], self.selection.clone(), after.clone());
+        let mut entry = Entry::new(
+            vec![command.clone()],
+            HistorySelection { items: self.selection.clone(), focus_time },
+            HistorySelection { items: after.clone(), focus_time },
+        );
         if let Some(name) = gesture {
             entry = entry.coalescing((name.to_owned(), self.gesture), GESTURE_SPAN);
         }
@@ -343,16 +362,20 @@ impl Session {
             changes,
             can_undo: self.history.can_undo(),
             can_redo: self.history.can_redo(),
+            focus_time: None,
         }
     }
 
-    fn restored(&mut self, restored: concat_doc::Restored<Model, Selection>) -> Change {
-        self.selection.clone_from(&restored.selection);
+    fn restored(&mut self, restored: concat_doc::Restored<Model, HistorySelection>) -> Change {
+        let focus_time = restored.selection.focus_time;
+        self.selection.clone_from(&restored.selection.items);
         let applied = Applied {
-            selection: Some(restored.selection),
+            selection: Some(restored.selection.items),
             ..Applied::default()
         };
-        self.change(applied, Some(restored.changes))
+        let mut change = self.change(applied, Some(restored.changes));
+        change.focus_time = focus_time;
+        change
     }
 
     /// Ends the gesture in progress: the next command naming it starts a

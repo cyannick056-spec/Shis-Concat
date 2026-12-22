@@ -638,12 +638,19 @@ export component CaptionsForm inherits VerticalLayout {
             chose(index) => { root.split-changed(index); }
         }
 
-        // Initial position for all new captions. Precise X/Y alignment remains on the monitor.
+        // Pick a preset or a point on the preview for every new caption.
         if !root.data.running: DialogSection {
             title: I18n.t("textPanel.position");
-            choices: [I18n.t("common.bottom"), I18n.t("textPanel.center"), I18n.t("common.top")];
+            choices: [I18n.t("common.bottom"), I18n.t("textPanel.center"), I18n.t("common.top"), I18n.t("studio.shisCaptionCustom")];
             choice: root.data.placement;
             chose(index) => { root.placement-changed(index); }
+            Button {
+                block: true;
+                ghost: true;
+                glyph: Glyph.fit;
+                label: I18n.t("studio.shisCaptionMouse");
+                clicked => { root.placement-changed(4); }
+            }
         }
 
         if root.with-list && !root.data.running && CaptionList.rows.length > 0: CaptionListSection {}

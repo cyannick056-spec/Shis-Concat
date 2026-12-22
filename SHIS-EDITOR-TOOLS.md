@@ -10,3 +10,9 @@
 Keep a separate copy of important projects before trying the experimental build. This is an unsigned portable Windows build; close other Concat instances before launching it.
 
 License: see LICENSE and THIRD_PARTY_NOTICES.md.
+
+## Precision tools
+
+- Right-click an image/video on the timeline or in the preview and open its clip Effects or Shis category. Shis cards from the left library are no longer allowed to add a global effect layer. Remove any previously created effect layers manually.
+- Before generating subtitles, use Choose with mouse and click the preview to select the exact centre point. The X/Y position is remembered, and both axes are applied to the newly generated caption clips in one history gesture.
+- Undo and redo remember the edit position and reveal the affected clip horizontally and vertically where possible. If the original time is outside the restored clip, jump to its start.

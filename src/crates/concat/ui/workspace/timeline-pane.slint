@@ -146,6 +146,8 @@ export component TimelinePane inherits Rectangle {
     /// Where the cut ends, in seconds; see the bar under the lanes.
     in property <float> duration-seconds;
     in-out property <length> track-scroll;
+    in property <int> shis-reveal-row: -1;
+    in property <int> shis-reveal-token;
 
     callback scrubbed(seconds: float);
     callback key-mark-moved(from: float, to: float);
@@ -239,6 +241,19 @@ export component TimelinePane inherits Rectangle {
     /// video under the fold - as the phone did until 1e683882.
     property <length> at: Math.max(0px,
         root.overflow - Math.min(root.overflow, root.track-scroll));
+
+    changed shis-reveal-token => {
+        if (root.shis-reveal-row >= 0 && root.shis-reveal-row < root.tracks.length) {
+            if (root.tracks[root.shis-reveal-row].top < root.at
+                || root.tracks[root.shis-reveal-row].top + root.tracks[root.shis-reveal-row].height
+                    > root.at + Math.max(0px, lanes.height - root.ruler-height)) {
+                root.track-scroll = Math.max(0px, Math.min(root.overflow,
+                    root.overflow - root.tracks[root.shis-reveal-row].top
+                    - root.tracks[root.shis-reveal-row].height / 2
+                    + Math.max(0px, lanes.height - root.ruler-height) / 2));
+            }
+        }
+    }
 
     // The preview axis button's menu. Hosted here and not in the tray,
     // because the surface a ContextMenu opens into is the element it is:

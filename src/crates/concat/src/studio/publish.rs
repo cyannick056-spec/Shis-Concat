@@ -392,7 +392,7 @@ impl Studio {
         editor.set_brush_tool(self.brush as i32);
         editor.set_brush_size(self.brush_size as f32);
         editor.set_painting(self.painting);
-        editor.set_picking_colour(self.picking.is_some());
+        editor.set_picking_colour(self.picking.is_some() || self.shis_caption_pick);
 
         editor.set_drop(match &self.drop {
             Some(plan) => DropData {
@@ -474,11 +474,11 @@ impl Studio {
                 families.into_iter().map(SharedString::from).collect(),
             );
         }
-        editor.set_inspector_jump_token(self.inspector_jump.0);
         editor.set_words_edit_token(self.words_edit);
         editor.set_library_audition(self.audition_of().unwrap_or("").into());
         editor.set_inspector_jump_tab(self.inspector_jump.1.into());
         editor.set_inspector_jump_section(self.inspector_jump.2.into());
+        editor.set_inspector_jump_token(self.inspector_jump.0);
         let active = doc
             .view
             .tabs
@@ -489,6 +489,8 @@ impl Studio {
         editor.set_playhead(self.playhead);
         sync(&models.key_marks, self.key_marks());
         editor.set_scroll_left(self.lanes.scroll_left);
+        editor.set_shis_reveal_row(self.shis_history_reveal.1);
+        editor.set_shis_reveal_token(self.shis_history_reveal.0);
         editor.set_seconds_per_pixel(self.lanes.seconds_per_pixel);
         editor.set_duration_seconds(self.duration());
         editor.set_frame_rate(self.frame_rate());

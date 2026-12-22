@@ -622,7 +622,8 @@ impl Studio {
     /// The eyedropper put down without a pick: Escape, or the project
     /// going. Whether one was armed.
     pub fn cancel_colour_pick(&mut self) -> bool {
-        self.picking.take().is_some()
+        let caption = std::mem::take(&mut self.shis_caption_pick);
+        self.picking.take().is_some() || caption
     }
 
     /// A colour knob of the selected clip's link `index` back to its

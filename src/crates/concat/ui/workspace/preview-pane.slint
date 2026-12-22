@@ -893,6 +893,9 @@ export component PreviewPane inherits Rectangle {
     callback save-frame();
     /// Bumped on every right-click on the picture; opens `frame-menu`.
     property <int> frame-token;
+    property <float> shis-context-x;
+    property <float> shis-context-y;
+    callback shis-stage-effects(x: float, y: float, own: bool);
     callback stage-grip-pressed(id: string, grip: int, x: float, y: float);
     callback stage-dragged(x: float, y: float, snap: bool);
     callback stage-released();
@@ -1216,6 +1219,8 @@ export component PreviewPane inherits Rectangle {
                 pan-released => { }
                 // In the pane's coordinates: the menu's surface is the pane.
                 context-requested(x, y) => {
+                    root.shis-context-x = x / self.width;
+                    root.shis-context-y = y / self.height;
                     frame-menu.request-x = self.absolute-position.x - root.absolute-position.x + x;
                     frame-menu.request-y = self.absolute-position.y - root.absolute-position.y + y;
                     root.frame-token += 1;
@@ -1549,6 +1554,28 @@ export component PreviewPane inherits Rectangle {
         height: parent.height;
         items: [
             {
+                id: "shis-clip-effects",
+                label: I18n.t("studio.shisClipEffects"),
+                kind: MenuRow.action,
+                glyph: Glyph.sparkle,
+                shortcut: "",
+                enabled: root.source-name == "",
+                danger: false,
+                checkable: false,
+                checked: false,
+            },
+            {
+                id: "shis-clip-effects-own",
+                label: I18n.t("studio.shisClipEffectsOwn"),
+                kind: MenuRow.action,
+                glyph: Glyph.sparkle,
+                shortcut: "",
+                enabled: root.source-name == "",
+                danger: false,
+                checkable: false,
+                checked: false,
+            },
+            {
                 id: "save-frame",
                 label: I18n.t("previewPane.saveFrameAs"),
                 kind: MenuRow.action,
@@ -1560,11 +1587,13 @@ export component PreviewPane inherits Rectangle {
                 checked: false,
             },
         ];
-        menu-height: MenuMetrics.action + MenuMetrics.padding;
+        menu-height: 3 * MenuMetrics.action + MenuMetrics.padding;
         token: root.frame-token;
         selected(id) => {
             if (id == "save-frame") {
                 root.save-frame();
+            } else if (id == "shis-clip-effects" || id == "shis-clip-effects-own") {
+                root.shis-stage-effects(root.shis-context-x, root.shis-context-y, id == "shis-clip-effects-own");
             }
         }
     }

@@ -77,6 +77,7 @@ impl Studio {
             }
             // A look dragged from the Filters page: a layer over a span.
             // The package id rides in `media`, there being no file.
+            "filter" if shis_effect_id(id) => None,
             "filter" => Some(DropPlan {
                 kind: super::layer_kind(Some(id)),
                 label: label.to_owned(),
@@ -409,6 +410,19 @@ impl Studio {
     /// single click on a Filters card does. The same card clicked again
     /// takes it off; a double-click or the card's plus lays the layer.
     pub fn audition_catalogue(&mut self, id: &str) {
+        // Shis effects never audition the whole canvas: guide the user to
+        // the clip's inspector, where the effect will have the intended scope.
+        if shis_effect_id(id) {
+            if let Some(selected) = self.sole_selection() {
+                if self.clip(&selected).is_some_and(|clip| matches!(self.kind(clip), Kind::Image | Kind::Video) && !self.lane_locked(clip.lane)) {
+                    self.clip_action(&selected, "shis-clip-effects-own");
+                    return;
+                }
+            }
+            self.end_audition();
+            self.notify(&t("studio.shisSelectEffectClip"), true);
+            return;
+        }
         if self.session.is_none() {
             return;
         }
@@ -435,6 +449,17 @@ impl Studio {
     /// now being on the timeline to see.
     pub fn place_filter_layer(&mut self, id: &str, label: &str) {
         self.audition = None;
+        // Double click / + for a Shis card is a per-clip application, not a layer.
+        if shis_effect_id(id) {
+            let valid = self.sole_selection().and_then(|id| self.clip(&id))
+                .is_some_and(|clip| matches!(self.kind(clip), Kind::Image | Kind::Video) && !self.lane_locked(clip.lane));
+            if valid {
+                self.apply_catalogue(id, true);
+            } else {
+                self.notify(&t("studio.shisSelectEffectClip"), true);
+            }
+            return;
+        }
         self.place_at_playhead(&format!("filter:{id}:{label}"));
     }
 
@@ -482,6 +507,11 @@ impl Studio {
             .iter()
             .filter_map(|clip_id| {
                 let clip = self.clip(clip_id)?;
+                if shis_effect_id(id) && (!matches!(self.kind(clip), Kind::Image | Kind::Video)
+                    || self.lane_locked(clip.lane)
+                    || doc_view::chain(&clip.effects).iter().any(|effect| effect.package == id)) {
+                    return None;
+                }
                 let entry = doc_view::new_effect(id);
                 let patch = if video {
                     let mut effects = doc_view::chain_owned(&clip.effects);

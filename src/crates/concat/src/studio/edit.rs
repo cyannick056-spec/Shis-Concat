@@ -429,6 +429,32 @@ impl Studio {
         self.apply_as(None, command, words)
     }
 
+    /// Place the captions and apply their horizontal offset as one coalesced
+    /// edit. IDs are obtained from the actual newly created caption clips.
+    pub fn shis_place_captions(&mut self, commands: Vec<Command>, offset_x: f64) {
+        self.shis_caption_pick = false;
+        if offset_x.abs() < 1e-8 {
+            self.apply(Command::Batch { commands });
+            return;
+        }
+        self.flush_commit();
+        self.last_commit = None;
+        let before: HashSet<ItemId> = doc_view::items(self.committed()).into_iter().map(|(id, _)| id).collect();
+        if let Some(session) = self.session.as_mut() { session.end_gesture(); }
+        self.apply_within("shis-caption-placement", Command::Batch { commands });
+        let positions: Vec<Command> = doc_view::items(self.committed()).into_iter()
+            .filter(|(id, clip)| !before.contains(id) && doc_view::title(clip).is_some()
+                && doc_view::lane(self.committed(), clip.lane).is_some_and(|lane| lane.captions.is_some()))
+            .map(|(item, _)| Command::SetClipTransform {
+                item, offset_x: Some(offset_x.clamp(-0.5, 0.5)), offset_y: None,
+                scale: None, rotation: None, stretch_x: None, stretch_y: None,
+            }).collect();
+        if !positions.is_empty() {
+            self.apply_within("shis-caption-placement", Command::Batch { commands: positions });
+        }
+        if let Some(session) = self.session.as_mut() { session.end_gesture(); }
+    }
+
     /// [`Studio::apply`] as one move of an inspector gesture: the same
     /// bookkeeping, but the session folds it into the gesture's undo step
     /// and the coalescing window stays open for the next move.
@@ -454,6 +480,7 @@ impl Studio {
         let selection = self.selected_ids();
         let session = self.session.as_mut()?;
         session.set_selection(selection);
+        session.set_edit_focus(f64::from(self.playhead));
         let chosen = matches!(command, Command::SetTimelineVideo { .. });
         let before = colour_of_showing(&self.document);
         match session.apply_within(gesture, &command) {
@@ -562,6 +589,50 @@ impl Studio {
         }
         Asked::log(format_args!("edit: {word}"));
         self.after_change();
+        // Reveal the actual affected item, even when its edit was invoked
+        // while the cursor stood on another clip. Keep the original frame
+        // when it belongs to the restored item.
+        if let Some(changes) = change.changes.as_ref() {
+            let lanes = doc_view::lanes(self.committed());
+            let hint = change.focus_time.unwrap_or(f64::from(self.playhead));
+            let mut candidates: Vec<(ItemId, &Item, bool)> = changes.items.added.iter()
+                .map(|(id, item)| (*id, item.as_ref(), true)).collect();
+            candidates.extend(changes.items.replaced.iter().map(|entry| (entry.id, entry.new.as_ref(), true)));
+            candidates.extend(changes.items.removed.iter().map(|(id, item)| (*id, item.as_ref(), false)));
+            candidates.retain(|(_, clip, _)| lanes.contains(&clip.lane));
+            let distance = |clip: &Item| {
+                let start = doc_view::start_s(clip);
+                let end = doc_view::end_s(clip);
+                if hint >= start && hint < end { 0.0 }
+                else { (hint - start).abs().min((hint - end).abs()) }
+            };
+            let best = candidates.into_iter().min_by(|(a_id, a, a_live), (b_id, b, b_live)| {
+                distance(a).total_cmp(&distance(b))
+                    .then_with(|| b_live.cmp(a_live))
+                    .then_with(|| self.selection.contains(&b_id.to_string()).cmp(&self.selection.contains(&a_id.to_string())))
+            }).map(|(id, clip, lives)| {
+                let start = doc_view::start_s(clip);
+                let end = doc_view::end_s(clip);
+                (id.to_string(), clip.lane, if hint >= start && hint < end { hint } else { start }, lives)
+            });
+            if let Some((id, lane, time, lives)) = best {
+                if lives && !self.selection.contains(&id) {
+                    self.selection = vec![id];
+                    self.transition_selected = None;
+                }
+                self.pause();
+                self.end_hover();
+                self.seek(time as f32);
+                let screen = self.lanes.width * self.lanes.seconds_per_pixel;
+                self.lanes.scroll_left = (self.playhead - screen * 0.35).max(0.0);
+                self.shis_history_reveal = (self.shis_history_reveal.0.wrapping_add(1), self.row_of_lane(lane));
+            } else if let Some(time) = change.focus_time {
+                self.pause();
+                self.end_hover();
+                self.seek(time as f32);
+                self.lanes.scroll_left = (self.playhead - self.lanes.width * self.lanes.seconds_per_pixel * 0.35).max(0.0);
+            }
+        }
     }
 
     /// Starts a gesture's preview: the echo is a copy of the document the

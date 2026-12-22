@@ -2261,6 +2261,9 @@ impl Studio {
         ];
         // Shis: copy only the framing; paste to selected images/videos in a single undo step.
         if matches!(kind, Kind::Image | Kind::Video) {
+            rows.push(action("shis-clip-effects", t("studio.shisClipEffects"), Glyph::Sparkle, "", !locked));
+            rows.push(action("shis-clip-effects-own", t("studio.shisClipEffectsOwn"), Glyph::Sparkle, "", !locked));
+            rows.push(rule());
             rows.push(action("shis-copy-framing", t("studio.shisCopyFraming"), Glyph::Copy, "", true));
             rows.push(action("shis-paste-framing", t("studio.shisPasteFraming"), Glyph::Fit, "",
                 self.framing_clipboard.is_some() && !locked));

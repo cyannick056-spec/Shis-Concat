@@ -1207,6 +1207,9 @@ pub struct Studio {
     pub gesture: Gesture,
     /// The snap lines of a stage move in flight; empty between moves.
     pub stage_guides: Vec<StageGuideData>,
+    /// The next stage click places newly generated subtitles.
+    pub shis_caption_pick: bool,
+    pub shis_history_reveal: (i32, i32),
     /// Where the inspector should go, and a count that changes every time
     /// something is applied from the library; see `Editor.inspector-jump-token`.
     pub inspector_jump: (i32, &'static str, &'static str),
@@ -1630,6 +1633,17 @@ fn is_lut(package: &concat_effects::catalogue::Package) -> bool {
     package.kind() == PackageKind::Filter && package.lut().is_some()
 }
 
+/// Shis packages are individual-clip effects, including installed user packages.
+pub(super) fn shis_effect(package: &concat_effects::catalogue::Package) -> bool {
+    package.kind() == PackageKind::Effect
+        && (package.id().to_lowercase().starts_with("shis.")
+            || package.manifest.effect.name.to_lowercase().starts_with("shis"))
+}
+
+pub(super) fn shis_effect_id(id: &str) -> bool {
+    Catalogue::builtin().get(id).is_some_and(shis_effect)
+}
+
 /// One kind's shelves for the inspector: the shelf labels, in catalogue
 /// order, and every package on them with the index of its shelf. Only the
 /// packages `keep` takes are shelved at all.
@@ -1641,7 +1655,9 @@ fn shelves(
     card_paths: &HashMap<String, std::path::PathBuf>,
     keep: impl Fn(&concat_effects::catalogue::Package) -> bool,
 ) -> (Vec<SharedString>, Vec<CatalogueEntryData>) {
-    let mut groups: Vec<String> = Vec::new();
+    let mut groups: Vec<String> = if kind == PackageKind::Effect {
+        vec!["Shis".to_owned()]
+    } else { Vec::new() };
     let mut entries = Vec::new();
     let query = view.query.trim().to_lowercase();
     for package in Catalogue::builtin().of_kind(kind) {
@@ -1651,7 +1667,9 @@ fn shelves(
         if meta.id == ADJUST_ID || !keep(package) {
             continue;
         }
-        let category = if meta.category.is_empty() {
+        let category = if shis_effect(package) {
+            "Shis".to_owned()
+        } else if meta.category.is_empty() {
             "Other".to_owned()
         } else {
             meta.category.clone()
@@ -1679,7 +1697,7 @@ fn shelves(
             // where they were already looking.
             name.to_lowercase().contains(&query) || description.to_lowercase().contains(&query)
         } else if !view.category.is_empty() {
-            package.matches_category(&view.category)
+            category.eq_ignore_ascii_case(&view.category) || package.matches_category(&view.category)
         } else if view.group >= 0 {
             group as i32 == view.group
         } else {
@@ -3054,6 +3072,8 @@ impl Studio {
             divider_press: None,
             gesture: Gesture::None,
             stage_guides: Vec::new(),
+            shis_caption_pick: false,
+            shis_history_reveal: (0, -1),
             inspector_jump: (0, "", ""),
             words_edit: 0,
             crop_mode: None,

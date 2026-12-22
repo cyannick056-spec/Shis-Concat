@@ -427,6 +427,7 @@ impl Studio {
         self.cancel_voices();
         self.region_job = None;
         self.picking = None;
+        self.shis_caption_pick = false;
         self.autosave.stop();
         // The launch screen's card for this project is read again: the
         // edit just made may have moved its first frame and its length.
