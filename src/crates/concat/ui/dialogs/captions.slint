@@ -453,6 +453,7 @@ export struct CaptionsSheetData {
     language-fixed: bool,
     /// How heard words are cut: 0 a short line, 1 two lines, 2 one word.
     split: int,
+    placement: int,
     running: bool,
     /// 0..1: where the transcription surely is.
     progress: float,
@@ -491,6 +492,7 @@ export component CaptionsForm inherits VerticalLayout {
     callback model-changed(index: int);
     callback language-changed(index: int);
     callback split-changed(index: int);
+    callback placement-changed(index: int);
     callback begin();
     callback cancel();
     callback import-srt();
@@ -636,6 +638,14 @@ export component CaptionsForm inherits VerticalLayout {
             chose(index) => { root.split-changed(index); }
         }
 
+        // Initial position for all new captions. Precise X/Y alignment remains on the monitor.
+        if !root.data.running: DialogSection {
+            title: I18n.t("textPanel.position");
+            choices: [I18n.t("common.bottom"), I18n.t("textPanel.center"), I18n.t("common.top")];
+            choice: root.data.placement;
+            chose(index) => { root.placement-changed(index); }
+        }
+
         if root.with-list && !root.data.running && CaptionList.rows.length > 0: CaptionListSection {}
 
         Rectangle {
@@ -776,6 +786,7 @@ export component CaptionsDialog inherits Modal {
     callback model-changed(index: int);
     callback language-changed(index: int);
     callback split-changed(index: int);
+    callback placement-changed(index: int);
     callback begin();
     callback cancel();
     callback import-srt();
@@ -797,6 +808,7 @@ export component CaptionsDialog inherits Modal {
         model-changed(index) => { root.model-changed(index); }
         language-changed(index) => { root.language-changed(index); }
         split-changed(index) => { root.split-changed(index); }
+        placement-changed(index) => { root.placement-changed(index); }
         begin => { root.begin(); }
         cancel => { root.cancel(); }
         import-srt => { root.import-srt(); }

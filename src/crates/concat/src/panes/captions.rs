@@ -70,6 +70,8 @@ pub enum CaptionsMsg {
     LanguageChanged(i32),
     /// Row in the words-on-screen choice: see [`CaptionsPane::split`].
     SplitChanged(i32),
+    /// Initial vertical placement of newly generated or imported captions.
+    PlacementChanged(i32),
     /// Run the pass the sheet describes.
     Begin,
     Cancel,
@@ -198,6 +200,7 @@ pub struct CaptionsPane {
     /// How heard words are laid on screen: 0 as the style lays them, 1 a
     /// short line, 2 two lines, 3 one word.
     pub split: usize,
+    pub placement: usize,
     pub running: bool,
     /// How far the running transcription looks.
     pub pace: Pace,
@@ -286,6 +289,11 @@ impl CaptionsPane {
                 studio.prefs.save(&studio.host.dirs);
             }
             CaptionsMsg::SplitChanged(index) => self.split = (index.max(0) as usize).min(3),
+            CaptionsMsg::PlacementChanged(index) => {
+                self.placement = (index.max(0) as usize).min(CAPTION_OFFSETS.len() - 1);
+                studio.prefs.shis_caption_placement = self.placement;
+                studio.prefs.save(&studio.host.dirs);
+            }
             CaptionsMsg::Begin => {
                 if self.from_voice {
                     self.run_sound(studio);
@@ -707,6 +715,7 @@ impl CaptionsPane {
                 .caption_language
                 .clone()
                 .filter(|code| language_row(Some(code)) > 0),
+            placement: studio.prefs.shis_caption_placement.min(CAPTION_OFFSETS.len() - 1),
             timings: std::mem::take(&mut self.timings),
             shown: self.shown,
             ..CaptionsPane::default()
@@ -728,10 +737,9 @@ impl CaptionsPane {
         )
     }
 
-    /// Where a caption sits and its size, before its style's own: low on
-    /// the frame, at the middle size. Moved and sized after on the canvas.
+    /// The chosen vertical placement and the middle size, before the style's own.
     fn look(&self) -> (f64, f64) {
-        (CAPTION_OFFSETS[0], CAPTION_SIZES[1])
+        (CAPTION_OFFSETS[self.placement.min(CAPTION_OFFSETS.len() - 1)], CAPTION_SIZES[1])
     }
 
     /// The script as titles, one after another from the playhead.
@@ -931,6 +939,7 @@ impl CaptionsPane {
             },
             language_fixed: english_only,
             split: self.split as i32,
+            placement: self.placement as i32,
             running: self.running,
             progress: self.pace.floor,
             ceiling: self.pace.ceiling,
@@ -1290,6 +1299,18 @@ fn caption_time(seconds: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::{script_captions, source_label};
+
+    #[test]
+    fn shis_caption_placement_defaults_to_bottom_and_uses_selected_preset() {
+        let mut pane = super::CaptionsPane::default();
+        assert_eq!(pane.look().0, super::CAPTION_OFFSETS[0]);
+        pane.placement = 1;
+        assert_eq!(pane.look().0, super::CAPTION_OFFSETS[1]);
+        pane.placement = 2;
+        assert_eq!(pane.look().0, super::CAPTION_OFFSETS[2]);
+        pane.placement = usize::MAX;
+        assert_eq!(pane.look().0, super::CAPTION_OFFSETS[2]);
+    }
 
     /// A file's cues land as one edit, a short one and a two-line one
     /// kept as they were, and the captions written out read back as the

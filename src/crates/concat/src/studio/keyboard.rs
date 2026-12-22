@@ -239,6 +239,67 @@ impl Studio {
                     self.notify(&format!("{}: {}", t("studio.shisFramingPasted"), count), false);
                 }
             }
+            // Copy a caption's exact X/Y only, leaving text, styling, timing and scale alone.
+            "shis-caption-position-lane" | "shis-caption-position-all" => {
+                self.flush_commit();
+                let Some(reference) = self.clip(id).cloned() else { return; };
+                let lane = reference.lane;
+                if self.lane_locked(lane)
+                    || doc_view::title(&reference).is_none()
+                    || !doc_view::lane(self.committed(), lane)
+                        .is_some_and(|lane| lane.captions.is_some())
+                {
+                    return;
+                }
+                let at = doc_view::content_at(&reference, doc_view::tick(f64::from(self.playhead)));
+                let x = doc_view::value_at(&reference.picture.offset_x, at);
+                let y = doc_view::value_at(&reference.picture.offset_y, at);
+                let all = action == "shis-caption-position-all";
+                let mut commands = Vec::new();
+                let mut skipped = 0;
+                for (item, target) in doc_view::items(self.committed()) {
+                    if item == item_id
+                        || (!all && target.lane != lane)
+                        || doc_view::title(target).is_none()
+                        || !doc_view::lane(self.committed(), target.lane)
+                            .is_some_and(|lane| lane.captions.is_some())
+                    {
+                        continue;
+                    }
+                    if self.lane_locked(target.lane)
+                        || !target.picture.offset_x.keys.is_empty()
+                        || !target.picture.offset_y.keys.is_empty()
+                    {
+                        skipped += 1;
+                        continue;
+                    }
+                    if target.picture.offset_x.value == x && target.picture.offset_y.value == y {
+                        continue;
+                    }
+                    commands.push(Command::SetClipTransform {
+                        item,
+                        offset_x: Some(x),
+                        offset_y: Some(y),
+                        scale: None,
+                        rotation: None,
+                        stretch_x: None,
+                        stretch_y: None,
+                    });
+                }
+                let count = commands.len();
+                if count > 0 {
+                    self.apply(Command::Batch { commands });
+                }
+                let skipped_note = if skipped > 0 {
+                    format!(" · {}: {}", t("studio.shisFramingSkipped"), skipped)
+                } else {
+                    String::new()
+                };
+                self.notify(
+                    &format!("{}: {}{}", t("studio.shisCaptionPositionApplied"), count, skipped_note),
+                    false,
+                );
+            }
             "duplicate" => self.duplicate_selected(),
             // Pasted after the clip that was right-clicked, on its lane.
             "paste" => self.paste_clips(Some(id)),

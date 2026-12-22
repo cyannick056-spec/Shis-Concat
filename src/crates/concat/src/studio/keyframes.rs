@@ -2266,6 +2266,15 @@ impl Studio {
                 self.framing_clipboard.is_some() && !locked));
             rows.push(rule());
         }
+        // Shis: one reference caption positions the rest of its caption lane,
+        // or all caption lanes in the current timeline, without restyling them.
+        if doc_view::title(clip).is_some()
+            && doc_view::lane(self.doc(), clip.lane).is_some_and(|lane| lane.captions.is_some())
+        {
+            rows.push(action("shis-caption-position-lane", t("studio.shisCaptionPositionLane"), Glyph::Fit, "", !locked));
+            rows.push(action("shis-caption-position-all", t("studio.shisCaptionPositionAll"), Glyph::Fit, "", !locked));
+            rows.push(rule());
+        }
         // The picture sized to the frame, whole or covering it: beside the
         // inspector's two buttons, where a vertical cut is assembled clip
         // by clip.
