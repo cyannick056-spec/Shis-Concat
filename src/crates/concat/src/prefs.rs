@@ -352,6 +352,22 @@ pub struct ShisEffectPreset {
     pub params: BTreeMap<String, f64>,
 }
 
+/// Defaults only: the object, source frame and video are never remembered.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ShisTrackingPrefs {
+    pub precision: i32, pub smoothing: f32, pub search: f32, pub confidence: f32,
+    pub recovery: f32, pub range: i32, pub adapt_size: bool, pub auto_zoom: bool,
+    pub cover: bool, pub focus_x: f32, pub focus_y: f32, pub follow_x: bool, pub follow_y: bool,
+}
+impl Default for ShisTrackingPrefs {
+    fn default() -> Self {
+        Self { precision: 2, smoothing: 45.0, search: 60.0, confidence: 60.0,
+            recovery: 0.8, range: 0, adapt_size: true, auto_zoom: false,
+            cover: false, focus_x: 0.5, focus_y: 0.5, follow_x: true, follow_y: true }
+    }
+}
+
 /// Remembered preferences.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -372,6 +388,7 @@ pub struct Preferences {
     pub shis_toolbar: Option<Vec<String>>,
     pub shis_toolbar_icon_size: u8,
     pub shis_attribute_presets: BTreeMap<String, ShisAttributePreset>,
+    pub shis_tracking: ShisTrackingPrefs,
     /// The dark theme. `None` is the app's default, which is dark.
     pub dark: Option<bool>,
     /// The parent folder of the last project created successfully.

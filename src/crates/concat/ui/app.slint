@@ -56,8 +56,9 @@ import { NewVoiceData, NewVoiceDialog } from "dialogs/new-voice.slint";
 import { AvatarData } from "primitives/avatar.slint";
 import { VoiceoverData, VoiceoverPanel } from "dialogs/voiceover.slint";
 import { DockDivider, DockSide, SeatBox } from "dock.slint";
-import { Editor, ShisToolData } from "editor.slint";
+import { Editor, ShisToolData, ShisTrackData, ShisTrackOptions } from "editor.slint";
 import { ShisToolbarDialog, ShisAttributesDialog } from "dialogs/shis-tools.slint";
+import { ShisTrackingDialog } from "dialogs/shis-tracking.slint";
 import { PaneKind, Panes } from "workspace/pane-switcher.slint";
 import {
     ChipOption,
@@ -121,7 +122,7 @@ export {
     Theme,
     Bezier,
     Editor,
-    ShisToolData,
+    ShisToolData, ShisTrackData, ShisTrackOptions,
     I18n,
     AppliedEntryData,
     AppliedParamData,
@@ -240,7 +241,7 @@ export component App inherits Window {
     }
     property <bool> sheet-open: root.export.open || root.settings.open
         || root.project-sheet.open || root.captions.open || Speech.data.open
-        || root.start.composing || root.new-voice.open || Editor.shis-toolbar-open || Editor.shis-attributes-open;
+        || root.start.composing || root.new-voice.open || Editor.shis-toolbar-open || Editor.shis-attributes-open || Editor.shis-track-data.open;
     changed sheet-open => {
         if (!root.sheet-open) {
             keys.focus();
@@ -650,6 +651,7 @@ export component App inherits Window {
                 return accept;
             }
             if (event.text == Key.Escape || event.text == Key.Back) {
+                if (Editor.shis-track-data.open) { if (!Editor.shis-track-data.busy) { Editor.shis-track-control("close"); } return accept; }
                 if (root.confirm.open) { root.confirm-dismissed(); return accept; }
                 if (root.relink.open) { root.relink-dismiss(); return accept; }
                 if (root.new-voice.open) {
@@ -1160,6 +1162,9 @@ export component App inherits Window {
         x: 0; y: 0; width: root.width; height: root.height;
     }
     if Editor.shis-attributes-open: ShisAttributesDialog {
+        x: 0; y: 0; width: root.width; height: root.height;
+    }
+    if Editor.shis-track-data.open: ShisTrackingDialog {
         x: 0; y: 0; width: root.width; height: root.height;
     }
 

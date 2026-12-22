@@ -921,6 +921,11 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     editor.on_shis_toolbar_edit(on_window!(|state, operation: SharedString, value: SharedString, at: i32| {
         state.shis_toolbar_edit(operation.as_str(), value.as_str(), at);
     }));
+    editor.on_shis_track_frame(on_window!(|state, seconds: f32| { state.shis_track_frame(seconds); }));
+    editor.on_shis_track_analyse(on_window!(|state, options: ShisTrackOptions| { state.shis_track_analyse(options); }));
+    editor.on_shis_track_apply(on_window!(|state, options: ShisTrackOptions| { state.shis_track_apply(options); }));
+    editor.on_shis_track_control(on_window!(|state, action: SharedString| { state.shis_track_control(action.as_str()); }));
+    editor.on_shis_track_smooth(on_window!(|state, amount: f32| { state.shis_track_smooth(amount); }));
     editor.on_shis_attribute_action(on_window!(|state, operation: SharedString, name: SharedString,
         transform: bool, crop: bool, effects: bool, motion: bool, sound: bool| {
         state.shis_attribute_action(operation.as_str(), name.as_str(), [transform, crop, effects, motion, sound]);
@@ -2147,6 +2152,12 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
             }
 
             // ── dispatch ──
+            if app.global::<Editor>().get_shis_track_data().open {
+                if chord.as_deref()==Some("escape") && !app.global::<Editor>().get_shis_track_data().busy {
+                    let mut state=shell.studio.borrow_mut(); state.shis_track_control("close"); state.publish(&app,&shell.models);
+                }
+                handled=true; return;
+            }
             if app.global::<Editor>().get_shis_toolbar_open() || app.global::<Editor>().get_shis_attributes_open() {
                 if chord.as_deref() == Some("escape") {
                     let mut state = shell.studio.borrow_mut();

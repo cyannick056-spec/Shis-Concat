@@ -1,0 +1,278 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { Theme } from "../theme/theme.slint";
+import { Glyph } from "../icons.slint";
+import { Editor, ShisTrackData, ShisTrackOptions } from "../editor.slint";
+import { Modal, Button } from "../primitives/modal.slint";
+import { Slider, CheckBox, ScrollView } from "std-widgets.slint";
+
+component TrackSlider inherits VerticalLayout {
+    in property <string> label;
+    in property <string> readout;
+    in property <float> minimum: 0;
+    in property <float> maximum: 100;
+    in-out property <float> value;
+    in property <bool> enabled: true;
+    callback moved(float);
+    spacing: 2px;
+    HorizontalLayout {
+        Text { text: root.label; color: Theme.fg; font-size: Theme.fs-sm; horizontal-stretch: 1; }
+        Text { text: root.readout; color: Theme.fg-muted; font-size: Theme.fs-sm; }
+    }
+    Slider { minimum: root.minimum; maximum: root.maximum; value <=> root.value; enabled: root.enabled;
+        changed(v) => { root.moved(v); }
+    }
+}
+
+export component ShisTrackingDialog inherits Modal {
+    open: true;
+    title: "Seguimiento de cámara";
+    glyph: Glyph.settings;
+    surface-width: 1060px;
+    surface-height: Math.min(790px,root.height - 12px);
+    dismissable: !root.data.busy;
+    closed => { Editor.shis-track-control("close"); }
+    property <ShisTrackData> data: Editor.shis-track-data;
+    property <bool> can-edit: !root.data.busy && !root.data.loading;
+    property <float> target-u: 0.5;
+    property <float> target-v: 0.5;
+    property <float> half-x: 0;
+    property <float> half-y: 0;
+    property <bool> selected: false;
+    property <float> view-zoom: 1;
+    property <float> pan-u: 0.5;
+    property <float> pan-v: 0.5;
+    property <bool> pan-mode: false;
+    property <float> seek-seconds: root.data.loaded-time;
+    property <float> zoom: root.data.defaults.zoom;
+    property <float> focus-x: root.data.defaults.focus-x;
+    property <float> focus-y: root.data.defaults.focus-y;
+    property <float> smoothing: root.data.defaults.smoothing;
+    property <int> precision: root.data.defaults.precision;
+    property <float> search: root.data.defaults.search;
+    property <float> confidence: root.data.defaults.confidence;
+    property <float> recovery: root.data.defaults.recovery;
+    property <int> range: root.data.defaults.range;
+    property <bool> adapt-size: root.data.defaults.adapt-size;
+    property <bool> auto-zoom: root.data.defaults.auto-zoom;
+    property <bool> cover: root.data.defaults.cover;
+    property <bool> follow-x: root.data.defaults.follow-x;
+    property <bool> follow-y: root.data.defaults.follow-y;
+    property <bool> replace-keys: false;
+    property <int> frame-token: root.data.token;
+    changed frame-token => { if (!root.data.ready) { root.selected=false; root.half-x=0; root.half-y=0; } }
+    function options() -> ShisTrackOptions {
+        return {target-u:root.target-u,target-v:root.target-v,half-x:root.half-x,half-y:root.half-y,
+            zoom:root.zoom,focus-x:root.focus-x,focus-y:root.focus-y,smoothing:root.smoothing,
+            precision:root.precision,search:root.search,confidence:root.confidence,recovery:root.recovery,
+            range:root.range,adapt-size:root.adapt-size,auto-zoom:root.auto-zoom,cover:root.cover,
+            follow-x:root.follow-x,follow-y:root.follow-y,replace-keys:root.replace-keys};
+    }
+    property <float> source-aspect: 1.0 * root.data.source-width / Math.max(1,root.data.source-height);
+    property <float> aspect: 1.0 * root.data.output-width / Math.max(1,root.data.output-height);
+    property <float> safe-aspect: Math.max(0.01,root.aspect);
+    property <float> sample-u: root.data.ready ? root.data.review-u : root.target-u;
+    property <float> sample-v: root.data.ready ? root.data.review-v : root.target-v;
+    property <float> anchor-u: root.data.ready ? root.data.anchor-u : root.target-u;
+    property <float> anchor-v: root.data.ready ? root.data.anchor-v : root.target-v;
+    property <float> box-x: root.data.ready ? root.data.result-half-x * root.data.review-size : root.half-x;
+    property <float> box-y: root.data.ready ? root.data.result-half-y * root.data.review-size : root.half-y;
+    property <angle> turn: root.data.rotation * 1deg;
+    property <float> co: Math.cos(root.turn);
+    property <float> si: Math.sin(root.turn);
+    property <float> req-x: (Math.abs(root.co)+Math.abs(root.si)/root.safe-aspect)/2;
+    property <float> req-y: (Math.abs(root.si)*root.safe-aspect+Math.abs(root.co))/2;
+    property <float> min-zoom: Math.max(2*root.req-x/Math.max(0.001,root.data.fit-w),2*root.req-y/Math.max(0.001,root.data.fit-h));
+    property <float> effective-zoom: Math.min(8,Math.max(0.05,Math.max(root.cover ? root.min-zoom : 0,root.zoom/(root.auto-zoom && root.data.ready ? Math.max(0.67,Math.min(1.5,root.data.review-size)) : 1))));
+    pure function project-x(u:float,v:float) -> float {
+        return ((u - root.data.crop-left)/Math.max(0.001,root.data.crop-w)-0.5)*root.data.flip-x*root.data.fit-w*root.effective-zoom*root.co
+            - ((v - root.data.crop-top)/Math.max(0.001,root.data.crop-h)-0.5)*root.data.flip-y*root.data.fit-h*root.effective-zoom*root.si/root.safe-aspect;
+    }
+    pure function project-y(u:float,v:float) -> float {
+        return ((u - root.data.crop-left)/Math.max(0.001,root.data.crop-w)-0.5)*root.data.flip-x*root.data.fit-w*root.effective-zoom*root.si*root.safe-aspect
+            + ((v - root.data.crop-top)/Math.max(0.001,root.data.crop-h)-0.5)*root.data.flip-y*root.data.fit-h*root.effective-zoom*root.co;
+    }
+    property <float> raw-x: root.focus-x - 0.5 - root.project-x(root.follow-x ? root.sample-u : root.anchor-u,root.follow-x ? root.sample-v : root.anchor-v);
+    property <float> raw-y: root.focus-y - 0.5 - root.project-y(root.follow-y ? root.sample-u : root.anchor-u,root.follow-y ? root.sample-v : root.anchor-v);
+    property <float> max-local-x: Math.max(0,root.data.fit-w*root.effective-zoom/2 - root.req-x);
+    property <float> max-local-y: Math.max(0,root.data.fit-h*root.effective-zoom/2 - root.req-y);
+    property <float> local-x: Math.min(root.max-local-x,Math.max(-root.max-local-x,root.raw-x*root.co+root.raw-y*root.si/root.safe-aspect));
+    property <float> local-y: Math.min(root.max-local-y,Math.max(-root.max-local-y,-root.raw-x*root.si*root.safe-aspect+root.raw-y*root.co));
+    property <float> camera-x: Math.max(-3,Math.min(3,root.cover ? root.local-x*root.co - root.local-y*root.si/root.safe-aspect : root.raw-x));
+    property <float> camera-y: Math.max(-3,Math.min(3,root.cover ? root.local-x*root.si*root.safe-aspect+root.local-y*root.co : root.raw-y));
+
+    VerticalLayout {
+        padding: 12px; spacing: 8px;
+        HorizontalLayout {
+            Text { text: root.data.name; color:Theme.fg; font-weight:Theme.weight-title; overflow:elide; horizontal-stretch:1; }
+            Text { text: "\{root.data.output-width} × \{root.data.output-height}  ·  \{Math.round(root.data.loaded-time*100)/100}s"; color:Theme.fg-muted; font-size:Theme.fs-sm; }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            height: Math.max(140px,Math.min(300px,root.height*0.34));
+            VerticalLayout {
+                horizontal-stretch: 1; spacing:4px;
+                Text { text: root.data.ready ? "Objetivo rastreado" : "1 · Marca el objetivo en el video original"; color:Theme.fg; font-weight:Theme.weight-title; font-size:Theme.fs-sm; }
+                source-view := Rectangle {
+                    vertical-stretch:1; background:#121318; border-radius:Theme.r; clip:true;
+                    property <length> base-w: Math.min(self.width,self.height*Math.max(0.01,root.source-aspect));
+                    property <length> base-h: self.base-w/Math.max(0.01,root.source-aspect);
+                    picture := Image {
+                        source:root.data.source; image-fit:fill;
+                        width:source-view.base-w * root.view-zoom; height:source-view.base-h * root.view-zoom;
+                        x: self.width<=parent.width ? (parent.width - self.width)/2 : Math.max(parent.width - self.width,Math.min(0px,parent.width/2 - root.pan-u*self.width));
+                        y: self.height<=parent.height ? (parent.height - self.height)/2 : Math.max(parent.height - self.height,Math.min(0px,parent.height/2 - root.pan-v*self.height));
+                    }
+                    if root.data.crop-w<0.999 || root.data.crop-h<0.999: Rectangle {
+                        x:picture.x+root.data.crop-left*picture.width;y:picture.y+root.data.crop-top*picture.height;
+                        width:root.data.crop-w*picture.width;height:root.data.crop-h*picture.height;
+                        border-color:#ffffff88;border-width:1px;
+                    }
+                    if root.selected || root.data.ready: Rectangle {
+                        x:picture.x+(root.sample-u - root.box-x)*picture.width;
+                        y:picture.y+(root.sample-v - root.box-y)*picture.height;
+                        width:root.box-x*2*picture.width;height:root.box-y*2*picture.height;
+                        border-width:2px;border-color:Theme.accent;background:#afef3925;
+                        Rectangle { x:parent.width/2-3px;y:parent.height/2-3px;width:6px;height:6px;background:Theme.accent;border-radius:3px; }
+                    }
+                    hit := TouchArea {
+                        enabled:root.can-edit;
+                        mouse-cursor: root.pan-mode ? move : crosshair;
+                        property <float> start-u;
+                        property <float> start-v;
+                        property <float> origin-u;
+                        property <float> origin-v;
+                        function local-u() -> float { return Math.max(0,Math.min(1,(self.mouse-x - picture.x)/Math.max(1px,picture.width))); }
+                        function local-v() -> float { return Math.max(0,Math.min(1,(self.mouse-y - picture.y)/Math.max(1px,picture.height))); }
+                        function draw-box() {
+                            root.target-u=(self.start-u+self.local-u())/2;
+                            root.target-v=(self.start-v+self.local-v())/2;
+                            root.half-x=Math.max(5.0/Math.max(1,root.data.source-width),Math.abs(self.local-u() - self.start-u)/2);
+                            root.half-y=Math.max(5.0/Math.max(1,root.data.source-height),Math.abs(self.local-v() - self.start-v)/2);
+                            root.selected=true;
+                        }
+                        pointer-event(event) => {
+                            if (event.kind==PointerEventKind.down) {
+                                self.start-u=self.local-u(); self.start-v=self.local-v();
+                                self.origin-u=root.pan-u;self.origin-v=root.pan-v;
+                                if (!root.pan-mode && !root.data.ready) { self.draw-box(); }
+                            }
+                            if (event.kind==PointerEventKind.up && !root.pan-mode && !root.data.ready) { self.draw-box(); }
+                        }
+                        moved => {
+                            if (self.pressed) {
+                                if (root.pan-mode) {
+                                    root.pan-u=Math.max(0,Math.min(1,self.origin-u - (self.mouse-x - self.pressed-x)/Math.max(1px,picture.width)));
+                                    root.pan-v=Math.max(0,Math.min(1,self.origin-v - (self.mouse-y - self.pressed-y)/Math.max(1px,picture.height)));
+                                } else if (!root.data.ready) { self.draw-box(); }
+                            }
+                        }
+                    }
+                    if root.data.loading: Rectangle { background:#00000099; Text { text:"Cargando fotograma…"; color:#ffffff; horizontal-alignment:center;vertical-alignment:center; } }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch:1;spacing:4px;
+                Text { text:"2 · Vista previa del encuadre"; color:Theme.fg; font-weight:Theme.weight-title;font-size:Theme.fs-sm; }
+                Rectangle {
+                    background:#202124; border-radius:Theme.r; clip:true; vertical-stretch:1;
+                    output-view := Rectangle {
+                        width:Math.min(parent.width,parent.height*root.safe-aspect);height:self.width/root.safe-aspect;
+                        x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;
+                        clip:true;background:#000000;
+                        Image {
+                            source:root.data.cropped;image-fit:fill;
+                            width:parent.width*root.data.fit-w*root.effective-zoom;
+                            height:parent.height*root.data.fit-h*root.effective-zoom;
+                            x:parent.width*(0.5+root.camera-x) - self.width/2;
+                            y:parent.height*(0.5+root.camera-y) - self.height/2;
+                            transform-rotation:root.turn;
+                        }
+                        Rectangle { x:parent.width*root.focus-x - 8px;y:parent.height*root.focus-y;width:16px;height:1px;background:#ffffffbb; }
+                        Rectangle { x:parent.width*root.focus-x;y:parent.height*root.focus-y - 8px;width:1px;height:16px;background:#ffffffbb; }
+                        TouchArea {
+                            enabled:root.can-edit;
+                            mouse-cursor:crosshair;
+                            function position() { root.focus-x=Math.max(0,Math.min(1,self.mouse-x/Math.max(1px,self.width)));root.focus-y=Math.max(0,Math.min(1,self.mouse-y/Math.max(1px,self.height))); }
+                            clicked => { self.position(); }
+                            moved => { if (self.pressed) { self.position(); } }
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing:8px;
+            TrackSlider { label:"Lupa de selección (no exporta)"; readout:"\{Math.round(root.view-zoom*10)/10}×"; minimum:1;maximum:8;value<=>root.view-zoom;enabled:root.can-edit;horizontal-stretch:1; }
+            Button { label:root.pan-mode?"Mover lupa":"Seleccionar"; primary:root.pan-mode; enabled:root.can-edit; clicked=>{root.pan-mode=!root.pan-mode;} }
+            Button { label:"Restablecer lupa"; enabled:root.can-edit;clicked=>{root.view-zoom=1;root.pan-u=0.5;root.pan-v=0.5;} }
+            TrackSlider { label:"Zoom de salida";readout:"\{Math.round(root.effective-zoom*100)/100}×";minimum:0.05;maximum:8;value<=>root.zoom;enabled:root.can-edit;horizontal-stretch:1; }
+            Button { label:"Centrar objetivo";enabled:root.can-edit;clicked=>{root.focus-x=0.5;root.focus-y=0.5;} }
+        }
+        Text { text:"Arrastra sobre el original para marcar; arrastra la cruz de la salida para colocar al objetivo. Vista de encuadre sin efectos ni otras capas.";color:Theme.fg-muted;font-size:Theme.fs-sm;wrap:word-wrap; }
+        HorizontalLayout {
+            spacing:8px;
+            TrackSlider { label:root.data.ready?"Revisar otro momento":"Fotograma inicial";readout:"\{Math.round(root.seek-seconds*100)/100}s";minimum:0;maximum:Math.max(0.04,root.data.duration - 0.04);value<=>root.seek-seconds;enabled:root.can-edit;horizontal-stretch:1; }
+            Button { label:"Cargar fotograma";enabled:root.can-edit;clicked=>{Editor.shis-track-frame(root.seek-seconds);} }
+        }
+        ScrollView {
+            vertical-stretch:1; viewport-width:self.width;
+            VerticalLayout {
+                width:parent.width - 12px; spacing:8px;
+                Rectangle { height:1px;background:Theme.line; }
+                Text { text:"Encuadre y movimiento";color:Theme.fg;font-weight:Theme.weight-title; }
+                HorizontalLayout {
+                    spacing:16px;
+                    TrackSlider {label:"Suavidad";readout:"\{Math.round(root.smoothing)}%";value<=>root.smoothing;enabled:root.can-edit;moved(v)=>{if(root.data.ready){Editor.shis-track-smooth(v);}}}
+                    TrackSlider {label:"Posición horizontal";readout:"\{Math.round(root.focus-x*100)}%";minimum:0;maximum:1;value<=>root.focus-x;enabled:root.can-edit;}
+                    TrackSlider {label:"Posición vertical";readout:"\{Math.round(root.focus-y*100)}%";minimum:0;maximum:1;value<=>root.focus-y;enabled:root.can-edit;}
+                }
+                HorizontalLayout {
+                    spacing:12px;
+                    CheckBox {text:"Seguir X";checked<=>root.follow-x;enabled:root.can-edit;}
+                    CheckBox {text:"Seguir Y";checked<=>root.follow-y;enabled:root.can-edit;}
+                    CheckBox {text:"Evitar bordes vacíos";checked<=>root.cover;enabled:root.can-edit;}
+                    CheckBox {text:"Zoom adaptativo";checked<=>root.auto-zoom;enabled:root.can-edit;}
+                }
+                Text { text:"Mayor suavidad reduce las vibraciones, pero puede retrasar los movimientos bruscos. El zoom adaptativo compensa cambios de tamaño del objetivo.";color:Theme.fg-muted;font-size:Theme.fs-sm;wrap:word-wrap; }
+                Rectangle { height:1px;background:Theme.line; }
+                Text { text:"Precisión y análisis";color:Theme.fg;font-weight:Theme.weight-title; }
+                HorizontalLayout {
+                    spacing:6px;
+                    for choice[i] in ["Rápida","Equilibrada","Alta","Máxima"]: Button {
+                        label:choice;primary:root.precision==i;enabled:root.can-edit&&!root.data.ready;block:true;clicked=>{root.precision=i;}
+                    }
+                }
+                Text { text:"Alta y máxima conservan más detalle para objetos pequeños; pueden tardar más y usar más memoria.";color:Theme.fg-muted;font-size:Theme.fs-sm;wrap:word-wrap; }
+                HorizontalLayout {
+                    spacing:16px;
+                    TrackSlider {label:"Zona de búsqueda";readout:"\{Math.round(root.search)}%";value<=>root.search;enabled:root.can-edit&&!root.data.ready;}
+                    TrackSlider {label:"Confianza mínima";readout:"\{Math.round(root.confidence)}%";value<=>root.confidence;enabled:root.can-edit&&!root.data.ready;}
+                    TrackSlider {label:"Recuperar objetivo";readout:"\{Math.round(root.recovery*100)/100}s";minimum:0.15;maximum:2;value<=>root.recovery;enabled:root.can-edit&&!root.data.ready;}
+                }
+                HorizontalLayout {
+                    spacing:6px;
+                    CheckBox {text:"Adaptar al tamaño";checked<=>root.adapt-size;enabled:root.can-edit&&!root.data.ready;}
+                    Text {text:"Intervalo:";color:Theme.fg;vertical-alignment:center;}
+                    for choice[i] in ["Clip completo","Desde aquí","Hasta aquí"]: Button {
+                        label:choice;primary:root.range==i;enabled:root.can-edit&&!root.data.ready;block:true;clicked=>{root.range=i;}
+                    }
+                }
+                if root.data.has-keys: CheckBox {text:"Reemplazar claves existentes de posición y zoom (Ctrl+Z para deshacer)";checked<=>root.replace-keys;enabled:root.can-edit;}
+            }
+        }
+        if root.data.busy: Rectangle {
+            height:5px;background:Theme.well;border-radius:2px;
+            Rectangle {width:parent.width*Math.max(0,Math.min(1,root.data.progress));height:parent.height;background:Theme.accent;border-radius:2px;}
+        }
+        Text { text:root.data.status;color:root.data.partial?Theme.fg:Theme.fg-muted;font-size:Theme.fs-sm;wrap:word-wrap; }
+        if root.data.ready: Text { text:"\{root.data.samples} muestras · \{Math.round(root.data.covered-from*100)/100}s a \{Math.round(root.data.covered-to*100)/100}s"+(root.data.partial?" · Parcial":""); color:Theme.fg; font-size:Theme.fs-sm; }
+        HorizontalLayout {
+            spacing:8px;
+            Button {label:root.data.busy?"Cancelar análisis":"Cerrar";clicked=>{Editor.shis-track-control(root.data.busy?"cancel-analysis":"close");}}
+            Rectangle {horizontal-stretch:1;}
+            if root.data.ready: Button { label:"Elegir otro objetivo";enabled:root.can-edit;clicked=>{root.selected=false;root.half-x=0;root.half-y=0;Editor.shis-track-control("reset");} }
+            if !root.data.ready: Button {label:"Analizar seguimiento";primary:true;large:true;enabled:root.can-edit&&root.selected&&(root.follow-x||root.follow-y)&&(!root.data.has-keys||root.replace-keys);clicked=>{Editor.shis-track-analyse(root.options());}}
+            if root.data.ready: Button {label:"Aplicar seguimiento";primary:true;large:true;enabled:root.can-edit&&(root.follow-x||root.follow-y)&&(!root.data.has-keys||root.replace-keys);clicked=>{Editor.shis-track-apply(root.options());}}
+        }
+    }
+}

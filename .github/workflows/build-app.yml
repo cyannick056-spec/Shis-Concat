@@ -1080,10 +1080,12 @@ jobs:
           Shis cards apply to selected clips instead of timeline layers.
           Captions: Position visually, drag, scale or rotate Texto, then finish.
           Undo/redo reveals the affected clip and its original editing position.
-          Target tracking beta: pause on a clear frame then right-click a video > Follow target (beta). Tracks both directions.
-          Set camera zoom first, then select a tight box over the target in preview.
-          Tracking runs in the background, adds editable X/Y keyframes, and
-          stops if the target is lost. Esc or Cancel tracking aborts the job.
+          Tracking Studio: right-click the video > Follow target (beta).
+          Mark the object in the original view, adjust inspection and output zoom independently,
+          drag the focus point in the output view, and choose precision, coverage and smoothing.
+          Analyse first; review individual frames and adjust framing before applying.
+          Tracking generates editable position and optional zoom keyframes as one undo step.
+          Partial tracking is explicitly shown; cancelling never applies keyframes.
           This portable build is unsigned and shares Concat's project
           and preference format. Close the official editor first.
           Source: https://github.com/cyannick056-spec/Shis-Concat/tree/shis/studio-effects-0.2.14
@@ -1091,6 +1093,6 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Shis-Concat-0.2.14-Studio-Effects-Windows-x64-Portable
+          name: Shis-Concat-0.2.14-Tracking-Studio-Windows-x64-Portable
           path: stage/Concat-*-windows-x86_64/*
           if-no-files-found: error

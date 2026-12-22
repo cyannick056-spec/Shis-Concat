@@ -68,6 +68,7 @@ impl Studio {
         self.publish_chrome(app, models);
         self.publish_dock(app, models);
         self.publish_shis_tools(app);
+        self.publish_shis_tracking(app);
     }
 
     /// The bin's cards and nothing else: what the scrub copies' progress
@@ -401,7 +402,7 @@ impl Studio {
         editor.set_brush_tool(self.brush as i32);
         editor.set_brush_size(self.brush_size as f32);
         editor.set_painting(self.painting);
-        editor.set_picking_colour(self.picking.is_some() || self.shis_track_pick.is_some());
+        editor.set_picking_colour(self.picking.is_some());
 
         editor.set_drop(match &self.drop {
             Some(plan) => DropData {

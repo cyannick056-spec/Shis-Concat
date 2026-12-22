@@ -514,7 +514,6 @@ impl Studio {
     /// of everything selected that is under the playhead. Empty stage
     /// clears the selection, as an empty lane does.
     pub fn stage_pressed(&mut self, x: f32, y: f32, additive: bool) {
-        if self.shis_track_press(x, y) { return; }
         if self.shis_caption_pick {
             self.gesture=Gesture::None;
             let at=self.stage_items();
@@ -617,7 +616,7 @@ impl Studio {
     /// its words opened for typing in the inspector. Anything else, and a
     /// brush or an eyedropper at work, is left as the two presses left it.
     pub fn stage_double_pressed(&mut self, x: f32, y: f32) {
-        if self.shis_caption_pick || self.shis_track_pick.is_some() || self.picking.is_some() || self.paint_target().is_some() {
+        if self.shis_caption_pick || self.picking.is_some() || self.paint_target().is_some() {
             return;
         }
         let Some(id) = self.stage_hit(f64::from(x), f64::from(y)) else {
@@ -793,7 +792,6 @@ impl Studio {
     /// The pointer moved with a stage gesture live: the echo follows, and
     /// the monitor composites it.
     pub fn stage_dragged(&mut self, x: f32, y: f32, snap: bool) {
-        if self.shis_track_drag(x, y) { return; }
         if self.shis_caption_pick {
             if let Some((grip,sx,sy,position,scale,rotation))=self.shis_caption_drag {
                 if grip==-1 {
@@ -1174,7 +1172,6 @@ impl Studio {
     /// The stage gesture is over: whatever the echo moved becomes one
     /// transform command per picture, batched when there are several.
     pub fn stage_released(&mut self) {
-        if self.shis_track_release() { return; }
         if self.shis_caption_pick {
             self.shis_caption_drag=None;
             self.prefs.shis_caption_placement=3;

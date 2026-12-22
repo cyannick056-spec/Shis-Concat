@@ -46,7 +46,34 @@ export struct ShisToolData {
     glyph: Glyph,
     demo: int,
 }
+/// A user-owned tracking configuration. The rectangle is in original source coordinates.
+export struct ShisTrackOptions {
+    target-u: float, target-v: float, half-x: float, half-y: float,
+    zoom: float, focus-x: float, focus-y: float,
+    smoothing: float, precision: int, search: float, confidence: float, recovery: float,
+    range: int, adapt-size: bool, auto-zoom: bool, cover: bool, follow-x: bool, follow-y: bool,
+    replace-keys: bool,
+}
+export struct ShisTrackData {
+    open: bool, loading: bool, busy: bool, ready: bool,
+    name: string, status: string, progress: float, token: int,
+    source: image, cropped: image,
+    source-width: int, source-height: int, output-width: int, output-height: int,
+    fit-w: float, fit-h: float, crop-left: float, crop-top: float, crop-w: float, crop-h: float,
+    rotation: float, flip-x: float, flip-y: float,
+    duration: float, loaded-time: float, has-keys: bool,
+    anchor-u: float, anchor-v: float, review-u: float, review-v: float, review-size: float,
+    result-half-x: float, result-half-y: float, samples: int, partial: bool,
+    covered-from: float, covered-to: float, defaults: ShisTrackOptions,
+}
 export global Editor {
+    in-out property <ShisTrackData> shis-track-data;
+    callback shis-track-frame(seconds: float);
+    callback shis-track-analyse(options: ShisTrackOptions);
+    callback shis-track-apply(options: ShisTrackOptions);
+    callback shis-track-control(action: string);
+    callback shis-track-smooth(value: float);
+
     in-out property <bool> shis-toolbar-custom;
     in-out property <bool> shis-toolbar-open;
     in-out property <int> shis-toolbar-size: 16;
