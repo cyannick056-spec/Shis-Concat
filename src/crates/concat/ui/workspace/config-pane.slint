@@ -1015,6 +1015,7 @@ export component ConfigPane inherits Rectangle {
                 // chain pushed the library off the bottom of the pane.
                 if root.showing == "AudioEffects": VerticalLayout {
                     if !root.selected.batch-volume: PresetStack {
+                        owner-id: root.selected.id;
                         noun: I18n.t("common.audioEffect");
                         library-title: I18n.t("configPane.audioEffects");
                         shelf: 2;
@@ -1041,6 +1042,7 @@ export component ConfigPane inherits Rectangle {
                 // The picture's chain and its per-clip library. Timeline
                 // effect layers keep their existing independent behaviour.
                 if root.showing == "Effects": PresetStack {
+                    owner-id: root.selected.id;
                     noun: I18n.t("common.effect");
                     library-title: I18n.t("common.effects");
                     library: !root.is-layer;

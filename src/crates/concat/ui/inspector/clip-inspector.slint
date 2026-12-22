@@ -275,6 +275,8 @@ export component PresetStack inherits VerticalLayout {
     /// Owned by Rust: a chain is edited by index, and Slint models cannot be
     /// spliced from the language.
     in property <[AppliedEntryData]> applied;
+    /// A reused row belongs to a new material when this id changes.
+    in property <string> owner-id;
     in property <[AppliedParamData]> params;
     /// The links' wheels and curves, a group a link that has any.
     in property <[WheelGroupData]> wheel-groups;
@@ -385,10 +387,19 @@ export component PresetStack inherits VerticalLayout {
                 property <bool> hidden: root.is-hidden(item.id);
                 /// Folded to its header: a long chain stays scannable, and
                 /// what is dialled in stays put.
-                property <bool> open: true;
-                padding-bottom: self.hidden ? 0px : 8px;
+                property <bool> open: false;
+                property <string> held-id: item.id;
+                property <string> held-owner: root.owner-id;
+                changed held-id => { self.open = false; }
+                changed held-owner => { self.open = false; }
+                padding-bottom: self.hidden ? 0px : 6px;
+                vertical-stretch: 0;
 
                 if !self.hidden: Rectangle {
+                    // A folded card is exactly its header, not the height of
+                    // the invisible parameters plus the layout's spacing.
+                    height: link.open && item.known ? card-body.preferred-height : 38px;
+                    vertical-stretch: 0;
                     border-radius: Theme.r;
                     background: Theme.raised;
                     border-width: 1px;
@@ -396,9 +407,9 @@ export component PresetStack inherits VerticalLayout {
 
                     animate border-color { duration: 120ms; }
 
-                    VerticalLayout {
-                        padding-bottom: link.open ? 10px : 0px;
-                        spacing: 6px;
+                    card-body := VerticalLayout {
+                        padding-bottom: link.open && item.known ? 8px : 0px;
+                        spacing: link.open && item.known ? 6px : 0px;
 
                         // The header: the link's switch, its name - which
                         // folds the card - and its place in the order.
@@ -488,6 +499,13 @@ export component PresetStack inherits VerticalLayout {
                             height: 1px;
                             background: Theme.line;
                         }
+
+                        // Only create the parameter layouts when the card
+                        // is open. Zero-height rows for other entries use no
+                        // spacing, either.
+                        if link.open && item.known: VerticalLayout {
+                            spacing: 0px;
+                            vertical-stretch: 0;
 
                         // One control per parameter the package declares. The
                     // knob writes to its own `value`, which drops a binding,
@@ -602,6 +620,7 @@ export component PresetStack inherits VerticalLayout {
                                     root.commit();
                                 }
                             }
+                        }
                         }
                     }
                 }

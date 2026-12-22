@@ -21,12 +21,12 @@ pub fn consolidation(model: &Model, items: &[ItemId]) -> Result<Vec<ItemId>, Str
     let mut seen: Vec<ItemId> = Vec::new();
     for id in items {
         if seen.contains(id) {
-            return refuse("Select two or more distinct video clips to merge.");
+            return refuse("Select two or more distinct video or image clips to merge.");
         }
         seen.push(*id);
     }
     if seen.len() < 2 {
-        return refuse("Select two or more distinct video clips to merge.");
+        return refuse("Select two or more distinct video or image clips to merge.");
     }
     let mut clips = Vec::with_capacity(seen.len());
     for id in &seen {
@@ -50,7 +50,7 @@ pub fn consolidation(model: &Model, items: &[ItemId]) -> Result<Vec<ItemId>, Str
                 && model
                     .media
                     .get(cut.media)
-                    .is_some_and(|media| media.kind == MediaKind::Video)
+                    .is_some_and(|media| matches!(media.kind, MediaKind::Video | MediaKind::Image))
         }
         _ => false,
     };
@@ -58,7 +58,7 @@ pub fn consolidation(model: &Model, items: &[ItemId]) -> Result<Vec<ItemId>, Str
         .iter()
         .any(|(_, item)| item.lane != lane || !footage(item))
     {
-        return refuse("Select video clips on the same track to merge.");
+        return refuse("Select videos or images on the same track to merge.");
     }
     let Some(lane_row) = model.lanes.get(lane) else {
         return refuse("That track no longer exists.");

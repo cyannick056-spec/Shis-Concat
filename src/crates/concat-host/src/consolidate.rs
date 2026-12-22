@@ -235,6 +235,38 @@ mod tests {
     }
 
     #[test]
+    fn still_images_and_video_can_share_one_consolidation() {
+        let (mut doc, mut ids) = selection();
+        let lane = doc.model().items.get(ids[0]).expect("placed").lane;
+        let mut image = video("/still.png", 1.0);
+        image.kind = concat_doc::model::MediaKind::Image;
+        image.length = None;
+        image.rate = None;
+        image.has_sound = false;
+        let media = doc.media(image);
+        let still = doc.item(Command::AddClip {
+            media,
+            lane,
+            start: at(9.0),
+            ripple: false,
+        });
+        ids.push(still);
+        let plan = Consolidation::new(doc.model(), &ids).expect("video and still image");
+        let request = plan.request(
+            doc.model(),
+            Path::new("/project"),
+            Path::new("/project/merged.mp4"),
+        );
+        assert!(request.clips.iter().any(|clip| matches!(clip.kind, concat_export::ClipKind::Image)));
+        assert!(request.clips.iter().any(|clip| matches!(clip.kind, concat_export::ClipKind::Video)));
+        let replacement = plan.replacement(doc.model(), video("/project/merged.mp4", 10.0))
+            .expect("valid replacement");
+        doc.apply(replacement);
+        assert!(doc.model().items.get(ids[0]).is_some(), "earliest clip keeps its id");
+        assert!(doc.model().items.get(still).is_none(), "still is replaced with the merged video");
+    }
+
+    #[test]
     fn one_clip_is_no_selection_to_merge() {
         let (doc, ids) = selection();
         let error = Consolidation::new(doc.model(), &ids[..1])

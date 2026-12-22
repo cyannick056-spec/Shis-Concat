@@ -657,7 +657,8 @@ component Clip inherits Rectangle {
                 && event.button == PointerEventButton.left) {
                 // The split tool cuts where the press lands and starts no
                 // gesture: nothing is selected or moved by it.
-                if (root.tool == TimelineTool.split) {
+                self.additive-press = event.modifiers.shift || event.modifiers.control || event.modifiers.meta;
+                if (root.tool == TimelineTool.split && !self.additive-press) {
                     root.split-at(self.mouse-x);
                     return;
                 }
@@ -665,15 +666,14 @@ component Clip inherits Rectangle {
                 self.origin-y = self.absolute-position.y + self.mouse-y;
                 self.travelled = false;
                 self.on-edge = root.edge-at >= 0;
-                root.pressed(event.modifiers.shift || event.modifiers.control
-                    || event.modifiers.meta, root.edge-at);
+                root.pressed(self.additive-press, self.additive-press ? -1 : root.edge-at);
             } else if (event.kind == PointerEventKind.up
                 || event.kind == PointerEventKind.cancel) {
                 // Only a release ends it. Slint delivers `move` here too, so a
                 // plain `else` would end the gesture the moment it began.
                 root.released();
                 if (event.kind == PointerEventKind.up && !self.travelled && !self.on-edge
-                    && root.tool == TimelineTool.select) {
+                    && !self.additive-press && root.tool == TimelineTool.select) {
                     root.clicked(self.mouse-x);
                 }
             }
@@ -689,7 +689,7 @@ component Clip inherits Rectangle {
                 || Math.abs(self.absolute-position.y + self.mouse-y - self.origin-y) > 4px) {
                 self.travelled = true;
             }
-            if (self.travelled && root.tool == TimelineTool.select) {
+            if (self.travelled && !self.additive-press && root.tool == TimelineTool.select) {
                 root.pointer-at(self.mouse-x);
                 root.dragged(
                     (self.absolute-position.x + self.mouse-x - self.origin-x)
@@ -702,6 +702,7 @@ component Clip inherits Rectangle {
         property <length> origin-y;
         property <bool> travelled;
         property <bool> on-edge;
+        property <bool> additive-press;
     }
 
     // ── the volume line ───────────────────────────────────────────────────
@@ -749,6 +750,15 @@ component Clip inherits Rectangle {
         changed has-hover => { root.volume-hover = self.has-hover; }
 
         pointer-event(event) => {
+            if (event.button == PointerEventButton.right) {
+                if (event.kind == PointerEventKind.up) { root.context-requested(); }
+                return;
+            }
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left
+                && (event.modifiers.shift || event.modifiers.control || event.modifiers.meta)) {
+                root.pressed(true, -1);
+                return;
+            }
             if (event.kind == PointerEventKind.down
                 && event.button == PointerEventButton.left) {
                 self.origin-y = self.absolute-position.y + self.mouse-y;
@@ -865,6 +875,15 @@ component Clip inherits Rectangle {
             }
 
             pointer-event(event) => {
+                if (event.button == PointerEventButton.right) {
+                    if (event.kind == PointerEventKind.up) { root.context-requested(); }
+                    return;
+                }
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left
+                    && (event.modifiers.shift || event.modifiers.control || event.modifiers.meta)) {
+                    root.pressed(true, -1);
+                    return;
+                }
                 if (event.kind == PointerEventKind.down
                     && event.button == PointerEventButton.left) {
                     self.origin-x = self.absolute-position.x + self.mouse-x;
@@ -1047,6 +1066,15 @@ component Clip inherits Rectangle {
             }
 
             pointer-event(event) => {
+                if (event.button == PointerEventButton.right) {
+                    if (event.kind == PointerEventKind.up) { root.context-requested(); }
+                    return;
+                }
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left
+                    && (event.modifiers.shift || event.modifiers.control || event.modifiers.meta)) {
+                    root.pressed(true, -1);
+                    return;
+                }
                 if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
                     self.origin-x = self.absolute-position.x + self.mouse-x;
                     self.origin-y = self.absolute-position.y + self.mouse-y;
@@ -1130,6 +1158,15 @@ component Clip inherits Rectangle {
             }
 
             pointer-event(event) => {
+                if (event.button == PointerEventButton.right) {
+                    if (event.kind == PointerEventKind.up) { root.context-requested(); }
+                    return;
+                }
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left
+                    && (event.modifiers.shift || event.modifiers.control || event.modifiers.meta)) {
+                    root.pressed(true, -1);
+                    return;
+                }
                 if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
                     self.origin-x = self.absolute-position.x + self.mouse-x;
                     self.origin-y = self.absolute-position.y + self.mouse-y;
@@ -1230,6 +1267,15 @@ component Clip inherits Rectangle {
                 }
 
                 pointer-event(event) => {
+                    if (event.button == PointerEventButton.right) {
+                        if (event.kind == PointerEventKind.up) { root.context-requested(); }
+                        return;
+                    }
+                    if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left
+                        && (event.modifiers.shift || event.modifiers.control || event.modifiers.meta)) {
+                        root.pressed(true, -1);
+                        return;
+                    }
                     if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
                         self.origin-x = self.absolute-position.x + self.mouse-x;
                         self.origin-y = self.absolute-position.y + self.mouse-y;

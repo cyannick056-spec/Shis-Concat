@@ -2259,6 +2259,15 @@ impl Studio {
             ),
             rule(),
         ];
+        // With several clips selected, put their Join command first in
+        // the menu. Right-clicking one of the selected clips keeps the set.
+        if self.selection.len() > 1 {
+            if let Some(at) = rows.iter().position(|row| row.id.as_str() == "merge") {
+                let merge = rows.remove(at);
+                rows.insert(0, rule());
+                rows.insert(0, merge);
+            }
+        }
         // Shis: copy only the framing; paste to selected images/videos in a single undo step.
         if matches!(kind, Kind::Image | Kind::Video) {
             rows.push(check("shis-toggle-clip-lock", &t("studio.shisToggleClipLock"), "", self.shis_locked_clips.contains(id), true));

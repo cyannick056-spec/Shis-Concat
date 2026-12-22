@@ -64,7 +64,7 @@ impl Studio {
         self.media_focused = false;
         // A press on a transition's seam or handles selects the transition,
         // not the clip it rides into; a drag there still sets its length.
-        if edge == 2
+        if edge == 2 && !additive
             && let Some(transition) = clip.cut_in.as_ref()
         {
             self.selection.clear();
@@ -95,6 +95,14 @@ impl Studio {
         } else {
             vec![id.to_owned()]
         };
+
+        // A modified click only toggles membership. Never trim, move
+        // or start a transition gesture while assembling a selection.
+        if additive {
+            self.gesture = Gesture::None;
+            self.echo = None;
+            return;
+        }
 
         self.begin_echo();
         if edge >= 0 && self.selection.len() <= 1 {
