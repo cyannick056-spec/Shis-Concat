@@ -392,7 +392,7 @@ impl Studio {
         editor.set_brush_tool(self.brush as i32);
         editor.set_brush_size(self.brush_size as f32);
         editor.set_painting(self.painting);
-        editor.set_picking_colour(self.picking.is_some() || self.shis_caption_pick);
+        editor.set_picking_colour(self.picking.is_some() || self.shis_caption_pick || self.shis_track_pick.is_some());
 
         editor.set_drop(match &self.drop {
             Some(plan) => DropData {

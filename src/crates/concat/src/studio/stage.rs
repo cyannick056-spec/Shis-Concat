@@ -494,6 +494,7 @@ impl Studio {
     /// of everything selected that is under the playhead. Empty stage
     /// clears the selection, as an empty lane does.
     pub fn stage_pressed(&mut self, x: f32, y: f32, additive: bool) {
+        if self.shis_track_press(x, y) { return; }
         if self.shis_caption_pick {
             self.shis_caption_pick = false;
             self.gesture = Gesture::None;
@@ -768,6 +769,7 @@ impl Studio {
     /// The pointer moved with a stage gesture live: the echo follows, and
     /// the monitor composites it.
     pub fn stage_dragged(&mut self, x: f32, y: f32, snap: bool) {
+        if self.shis_track_drag(x, y) { return; }
         let mut gesture = std::mem::replace(&mut self.gesture, Gesture::None);
         if let Gesture::Paint {
             clip,
@@ -1130,6 +1132,7 @@ impl Studio {
     /// The stage gesture is over: whatever the echo moved becomes one
     /// transform command per picture, batched when there are several.
     pub fn stage_released(&mut self) {
+        if self.shis_track_release() { return; }
         self.stage_guides.clear();
         let overlay = matches!(self.gesture, Gesture::Paint { .. })
             .then(|| self.stroke_overlay())

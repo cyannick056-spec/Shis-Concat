@@ -5,7 +5,7 @@
 - Right-click a reference image or video clip and copy framing. Select destination clips and paste framing to selection. Copies zoom and X/Y offset only, leaves other properties unchanged, skips locked tracks and clips with animated zoom/position. Different crop or source dimensions may produce different visible edges.
 - Apply **Shis - Esquinas redondeadas** to an individual clip. Radius is a percentage of its shorter dimension; transparency is preserved.
 - Caption placement: set Bottom, Center or Top in the Captions panel before generating/importing subtitles; the choice is remembered. After generation, drag any caption to the exact X/Y you want and right-click it in the timeline. Match position on the caption track or across the current timeline. Only X/Y of eligible subtitle clips changes; locked tracks and animated positions are skipped. One undo step.
-- Automatic target tracking is not implemented yet. Existing blurred background controls are unchanged.
+- Target tracking (beta) is integrated; existing blurred background controls are unchanged.
 
 Keep a separate copy of important projects before trying the experimental build. This is an unsigned portable Windows build; close other Concat instances before launching it.
 
@@ -16,3 +16,7 @@ License: see LICENSE and THIRD_PARTY_NOTICES.md.
 - Right-click an image/video on the timeline or in the preview and open its clip Effects or Shis category. Shis cards from the left library are no longer allowed to add a global effect layer. Remove any previously created effect layers manually.
 - Before generating subtitles, use Choose with mouse and click the preview to select the exact centre point. The X/Y position is remembered, and both axes are applied to the newly generated caption clips in one history gesture.
 - Undo and redo remember the edit position and reveal the affected clip horizontally and vertically where possible. If the original time is outside the restored clip, jump to its start.
+
+## Tracking beta
+
+Set your camera zoom first. Right-click an unlocked video on a timeline and choose Follow target (beta). The monitor seeks to the first frame; drag a small box around a textured target, or click. This uses classical forward/backward optical flow with appearance checks, no model downloads. The camera maintains the existing crop/zoom and writes X/Y keyframes to centre the target. If confidence is lost, it stops and reports a partial track, rather than guessing for the remaining clip. Reversed/variable-speed, stabilized, and already animated transforms are not supported. Very small, flat or occluded targets may lose tracking; insufficient zoom can expose empty edges. Esc cancels a running job. Review the result before exporting.

@@ -87,6 +87,7 @@ mod placing;
 mod project_files;
 mod publish;
 mod speech;
+mod shis_tracking;
 #[cfg(test)]
 mod speed_curve_tests;
 mod stage;
@@ -1209,6 +1210,8 @@ pub struct Studio {
     pub stage_guides: Vec<StageGuideData>,
     /// The next stage click places newly generated subtitles.
     pub shis_caption_pick: bool,
+    shis_track_pick: Option<shis_tracking::TargetPick>,
+    shis_track_job: Option<Arc<std::sync::atomic::AtomicBool>>,
     pub shis_history_reveal: (i32, i32),
     /// Where the inspector should go, and a count that changes every time
     /// something is applied from the library; see `Editor.inspector-jump-token`.
@@ -3073,6 +3076,8 @@ impl Studio {
             gesture: Gesture::None,
             stage_guides: Vec::new(),
             shis_caption_pick: false,
+            shis_track_pick: None,
+            shis_track_job: None,
             shis_history_reveal: (0, -1),
             inspector_jump: (0, "", ""),
             words_edit: 0,

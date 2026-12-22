@@ -167,6 +167,8 @@ impl Studio {
         };
         match action {
             "copy" => self.copy_clips(Some(id)),
+            "shis-track-target" => self.shis_start_track(id),
+            "shis-track-cancel" => { self.shis_cancel_track(); }
             // The menu's actual target, not whichever clip happened to be selected before.
             "shis-clip-effects" | "shis-clip-effects-own" => {
                 if self.lane_locked(clip.lane)

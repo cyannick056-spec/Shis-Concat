@@ -2263,6 +2263,13 @@ impl Studio {
         if matches!(kind, Kind::Image | Kind::Video) {
             rows.push(action("shis-clip-effects", t("studio.shisClipEffects"), Glyph::Sparkle, "", !locked));
             rows.push(action("shis-clip-effects-own", t("studio.shisClipEffectsOwn"), Glyph::Sparkle, "", !locked));
+            if kind == Kind::Video {
+                if self.shis_track_job.is_some() {
+                    rows.push(action("shis-track-cancel", t("studio.shisTrackCancel"), Glyph::Close, "", true));
+                } else {
+                    rows.push(action("shis-track-target", t("studio.shisTrackTarget"), Glyph::Fit, "", !locked));
+                }
+            }
             rows.push(rule());
             rows.push(action("shis-copy-framing", t("studio.shisCopyFraming"), Glyph::Copy, "", true));
             rows.push(action("shis-paste-framing", t("studio.shisPasteFraming"), Glyph::Fit, "",

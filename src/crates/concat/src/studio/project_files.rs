@@ -428,6 +428,8 @@ impl Studio {
         self.region_job = None;
         self.picking = None;
         self.shis_caption_pick = false;
+        self.shis_cancel_track();
+        self.shis_track_job = None;
         self.autosave.stop();
         // The launch screen's card for this project is read again: the
         // edit just made may have moved its first frame and its length.

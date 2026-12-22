@@ -623,7 +623,8 @@ impl Studio {
     /// going. Whether one was armed.
     pub fn cancel_colour_pick(&mut self) -> bool {
         let caption = std::mem::take(&mut self.shis_caption_pick);
-        self.picking.take().is_some() || caption
+        let track = self.shis_cancel_track();
+        self.picking.take().is_some() || caption || track
     }
 
     /// A colour knob of the selected clip's link `index` back to its
