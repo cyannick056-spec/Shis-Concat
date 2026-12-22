@@ -201,6 +201,31 @@ impl Studio {
     }
 
     /// Whether a lane is locked on the panel.
+    pub(crate) fn clip_locked(&self, id: &str, lane: LaneId) -> bool {
+        self.lane_locked(lane) || self.shis_locked_clips.contains(id)
+    }
+
+    /// A locked clip must not change even indirectly through a magnetic edit.
+    pub(super) fn shis_preserves_locks(&self, candidate: &Doc) -> bool {
+        self.shis_locked_clips.iter().all(|id| {
+            let before=doc_view::item_by(self.committed(),id);
+            before.is_none() || before==doc_view::item_by(candidate,id)
+        })
+    }
+
+    pub(super) fn shis_toggle_clip_lock(&mut self, id: &str) {
+        self.flush_commit();
+        if self.shis_locked_clips.remove(id) {
+            self.notify(&t("studio.shisClipUnlocked"),false);
+            return;
+        }
+        if !self.clip(id).is_some_and(|clip| matches!(self.kind(clip),Kind::Video|Kind::Image)) {return;}
+        self.shis_locked_clips.insert(id.to_owned());
+        self.selection.retain(|held| held!=id);
+        self.crop_mode=None;
+        self.notify(&t("studio.shisClipLocked"),false);
+    }
+
     pub fn lane_locked(&self, lane: LaneId) -> bool {
         self.locked(&lane.to_string())
     }
@@ -431,9 +456,9 @@ impl Studio {
 
     /// Place the captions and apply their horizontal offset as one coalesced
     /// edit. IDs are obtained from the actual newly created caption clips.
-    pub fn shis_place_captions(&mut self, commands: Vec<Command>, offset_x: f64) {
+    pub fn shis_place_captions(&mut self, commands: Vec<Command>, offset_x: f64, transform:(f64,f64)) {
         self.shis_caption_pick = false;
-        if offset_x.abs() < 1e-8 {
+        if offset_x.abs() < 1e-8 && (transform.0-1.0).abs()<1e-8 && transform.1.abs()<1e-8 {
             self.apply(Command::Batch { commands });
             return;
         }
@@ -447,7 +472,7 @@ impl Studio {
                 && doc_view::lane(self.committed(), clip.lane).is_some_and(|lane| lane.captions.is_some()))
             .map(|(item, _)| Command::SetClipTransform {
                 item, offset_x: Some(offset_x.clamp(-0.5, 0.5)), offset_y: None,
-                scale: None, rotation: None, stretch_x: None, stretch_y: None,
+                scale: Some(transform.0), rotation: Some(transform.1), stretch_x: None, stretch_y: None,
             }).collect();
         if !positions.is_empty() {
             self.apply_within("shis-caption-placement", Command::Batch { commands: positions });
@@ -477,6 +502,12 @@ impl Studio {
         words: String,
     ) -> Option<AnyId> {
         self.echo = None;
+        if !self.shis_locked_clips.is_empty() && let Some(candidate)=doc_view::preview(&self.document,&command) {
+            if !self.shis_preserves_locks(&candidate) {
+                self.notify(&t("studio.shisClipLockProtected"),true);
+                return None;
+            }
+        }
         let selection = self.selected_ids();
         let session = self.session.as_mut()?;
         session.set_selection(selection);

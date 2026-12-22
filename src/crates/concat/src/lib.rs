@@ -1919,6 +1919,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     editor.on_stage_pressed(on_window!(|state, x: f32, y: f32, additive: bool| {
         state.stage_pressed(x, y, additive);
     }));
+    editor.on_shis_stage_lock(on_window!(|state, x: f32, y: f32| {state.shis_stage_lock(x,y);}));
     editor.on_shis_stage_effects(on_window!(|state, x: f32, y: f32, own: bool| {
         state.shis_stage_effects(x, y, own);
     }));
@@ -1989,7 +1990,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
             state.menu_target = None;
             return;
         }
-        if !state.selection.iter().any(|held| held == id.as_str()) {
+        if !state.selection.iter().any(|held| held == id.as_str()) && !state.clip(id.as_str()).is_some_and(|clip| state.clip_locked(id.as_str(),clip.lane)) {
             state.selection = vec![id.to_string()];
         }
         state.menu_target = Some(id.to_string());

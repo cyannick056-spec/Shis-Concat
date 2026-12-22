@@ -594,6 +594,24 @@ component Clip inherits Rectangle {
         background: Theme.lane.with-alpha(0.45);
     }
 
+    // A clip lock remains reachable by right-click, unlike a locked lane.
+    if root.item.shis-locked: TouchArea {
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.right && event.kind == PointerEventKind.up) {
+                root.context-requested();
+            }
+        }
+    }
+    if root.item.shis-locked: Rectangle {
+        x: Math.max(0px,parent.width - 20px);
+        y: 2px;
+        width: 18px;
+        height: 18px;
+        border-radius: Theme.r-xs;
+        background: Theme.well;
+        Icon { glyph: Glyph.lock; size: 12px; tint: Theme.fg; }
+    }
+
     // ── the gesture ──────────────────────────────────────────────────────
     //
     // The delta is taken in window coordinates — `absolute-position + mouse-x`
@@ -1633,7 +1651,7 @@ export component Lanes inherits Rectangle {
             // Read back through the lane the clip sits on rather than carried
             // on the clip: locking is a property of the lane, and copying it
             // onto every clip would be one more thing to keep in step.
-            locked: root.tracks[entry.row].locked;
+            locked: root.tracks[entry.row].locked || entry.shis-locked;
 
             // A press is not yet a drag: the edge scroll waits for the
             // first report of one, which brings the pointer with it. Set

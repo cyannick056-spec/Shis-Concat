@@ -24,6 +24,7 @@ struct TrackRequest {
     path: String,
     size: (u32, u32),
     from: f64,
+    anchor: f64,
     to: f64,
     center: [f64; 2],
     half: [f64; 2],
@@ -36,6 +37,7 @@ struct Sample {
 }
 struct TrackResult {
     samples: Vec<Sample>,
+    anchor: Sample,
     lost_at: Option<f64>,
 }
 
@@ -184,97 +186,140 @@ fn decoder_size((w,h):(u32,u32)) -> (u32,u32) {
     (even(w),even(h))
 }
 
-fn track(request: &TrackRequest, cancelled: &AtomicBool, report: &mut dyn FnMut(f32)) -> Result<TrackResult,String> {
-    let size = decoder_size(request.size);
-    let options = DecodeOptions::default()
-        .starting_at(Rational::approximate(request.from.max(0.0)).unwrap_or(Rational::ZERO))
+// Decode only a short window for the reverse pass, never the entire clip into RAM.
+fn open_at(req: &TrackRequest, at: f64) -> Result<Decoder,String> {
+    let size=decoder_size(req.size);
+    let options=DecodeOptions::default()
+        .starting_at(Rational::approximate(at.max(0.0)).unwrap_or(Rational::ZERO))
         .scaled_to(size.0,size.1);
-    let mut decoder = Decoder::open(&request.path,&options).map_err(|e|e.to_string())?;
-    let mut previous: Option<Pyramid> = None;
-    let mut appearance: Option<Appearance> = None;
-    let mut points = Vec::new();
-    let mut center = (0.0,0.0);
-    let mut half = (0.0,0.0);
-    let mut velocity = (0.0,0.0);
-    let mut last_good = request.from;
-    let mut last_sample = request.from-SAMPLE_STEP;
-    let mut samples = Vec::new();
-    let mut lost_at = None;
-    let mut next_progress = 0.25;
-    loop {
-        if cancelled.load(Ordering::Relaxed) { return Err("cancelled".to_owned()); }
-        let Some(frame) = decoder.next_frame().map_err(|e|e.to_string())? else { break; };
-        let at = decoder.position().map(|p|p.as_f64()).unwrap_or(last_sample+SAMPLE_STEP);
-        if at + 0.025 < request.from { continue; }
-        if at > request.to + 0.01 { break; }
-        if previous.is_some() && at-last_sample < SAMPLE_STEP-0.004 { continue; }
-        last_sample = at;
-        let gray = Gray::of_frame(&frame);
-        let w = gray.width as f32;
-        let h = gray.height as f32;
-        if w < 24.0 || h < 24.0 { return Err("Target frame too small".to_owned()); }
-        if previous.is_none() {
-            half = ((request.half[0] as f32*w).clamp(4.0,(w*0.30).max(4.0)),
-                    (request.half[1] as f32*h).clamp(4.0,(h*0.30).max(4.0)));
-            center = ((request.center[0] as f32*w).clamp(half.0,w-half.0-1.0),
-                      (request.center[1] as f32*h).clamp(half.1,h-half.1-1.0));
-            appearance = Appearance::new(&gray,center,half);
-            if appearance.is_none() { return Err("Target has too little visible detail. Select a slightly larger box.".to_owned()); }
-            points = local_points(&gray,center,half);
-            previous = Some(Pyramid::of(gray));
-            samples.push(Sample { at: request.from, u:f64::from(center.0/w),v:f64::from(center.1/h) });
-            last_good = at;
-            continue;
-        }
-        let next = Pyramid::of(gray);
-        let previous_frame = previous.as_ref().expect("initial frame");
-        let look = appearance.as_mut().expect("initial appearance");
-        let flow = motion(previous_frame,&next,&points);
-        let elapsed = (at-last_good).max(SAMPLE_STEP);
-        let prediction = (center.0+velocity.0*(elapsed/SAMPLE_STEP).min(6.0) as f32,
-                          center.1+velocity.1*(elapsed/SAMPLE_STEP).min(6.0) as f32);
-        let found = (if let Some((dx,dy)) = flow {
-            look.locate(next.base(), (center.0+dx,center.1+dy), half, 4,true)
-        } else { None }).or_else(|| {
-            let radius = (24.0 + velocity.0.hypot(velocity.1)*2.0 + (elapsed as f32*30.0)).clamp(24.0,70.0) as i32;
-            look.locate(next.base(),prediction,half,radius,false)
+    Decoder::open(&req.path,&options).map_err(|e|e.to_string())
+}
+
+struct Tracker {
+    previous: Pyramid,
+    look: Appearance,
+    points: Vec<Point>,
+    center: Point,
+    half: Point,
+    velocity: Point,
+    last_good: f64,
+}
+impl Tracker {
+    fn new(req:&TrackRequest, gray:Gray, at:f64)->Result<(Self,Sample),String>{
+        let w=gray.width as f32;
+        let h=gray.height as f32;
+        if w<24.0 || h<24.0 {return Err("Target frame too small".into());}
+        let half=((req.half[0] as f32*w).clamp(4.0,(w*0.30).max(4.0)),
+                  (req.half[1] as f32*h).clamp(4.0,(h*0.30).max(4.0)));
+        let center=((req.center[0] as f32*w).clamp(half.0,w-half.0-1.0),
+                    (req.center[1] as f32*h).clamp(half.1,h-half.1-1.0));
+        let look=Appearance::new(&gray,center,half).ok_or_else(||"Target has too little visible detail. Select a slightly larger box.".to_owned())?;
+        let points=local_points(&gray,center,half);
+        let sample=Sample{at,u:f64::from(center.0/w),v:f64::from(center.1/h)};
+        Ok((Self{previous:Pyramid::of(gray),look,points,center,half,velocity:(0.0,0.0),last_good:at},sample))
+    }
+    fn push(&mut self,at:f64,gray:Gray)->Option<Sample>{
+        let w=gray.width as f32; let h=gray.height as f32;
+        let next=Pyramid::of(gray);
+        let flow=motion(&self.previous,&next,&self.points);
+        let elapsed=(at-self.last_good).abs().max(SAMPLE_STEP);
+        let prediction=(self.center.0+self.velocity.0*(elapsed/SAMPLE_STEP).min(6.0) as f32,
+                        self.center.1+self.velocity.1*(elapsed/SAMPLE_STEP).min(6.0) as f32);
+        let found=(if let Some((dx,dy))=flow {
+            self.look.locate(next.base(),(self.center.0+dx,self.center.1+dy),self.half,4,true)
+        }else{None}).or_else(||{
+            let radius=(24.0+self.velocity.0.hypot(self.velocity.1)*2.0+(elapsed as f32*30.0)).clamp(24.0,70.0) as i32;
+            self.look.locate(next.base(),prediction,self.half,radius,false)
         });
-        if let Some((p,score)) = found {
-            let unit = (SAMPLE_STEP/elapsed).min(1.0) as f32;
-            velocity = (0.4*velocity.0+0.6*(p.0-center.0)*unit,0.4*velocity.1+0.6*(p.1-center.1)*unit);
-            center = p;
-            last_good = at;
-            if score>0.86 { look.update(next.base(),center,half); }
-            points = local_points(next.base(),center,half);
-            samples.push(Sample { at, u:f64::from(center.0/w),v:f64::from(center.1/h) });
-            previous = Some(next);
-        } else if elapsed > LOST_SECONDS {
-            lost_at = Some(last_good);
-            break;
+        let (p,score)=found?;
+        let unit=(SAMPLE_STEP/elapsed).min(1.0) as f32;
+        self.velocity=(0.4*self.velocity.0+0.6*(p.0-self.center.0)*unit,0.4*self.velocity.1+0.6*(p.1-self.center.1)*unit);
+        self.center=p; self.last_good=at;
+        if score>0.86 {self.look.update(next.base(),p,self.half);}
+        self.points=local_points(next.base(),p,self.half);
+        self.previous=next;
+        Some(Sample{at,u:f64::from(p.0/w),v:f64::from(p.1/h)})
+    }
+}
+
+fn track(request:&TrackRequest,cancelled:&AtomicBool,report:&mut dyn FnMut(f32))->Result<TrackResult,String>{
+    let check=||if cancelled.load(Ordering::Relaxed){Err("cancelled".to_owned())}else{Ok(())};
+    let mut decoder=open_at(request,request.anchor)?;
+    let (anchor_at,anchor_frame)=loop{
+        check()?;
+        let frame=decoder.next_frame().map_err(|e|e.to_string())?.ok_or_else(||"No target frame".to_owned())?;
+        let at=decoder.position().map(|p|p.as_f64()).unwrap_or(request.anchor);
+        if at+0.025>=request.anchor {break (at,frame);}
+    };
+    let (mut forward,anchor)=Tracker::new(request,Gray::of_frame(&anchor_frame),anchor_at)?;
+    let (mut backward,_)=Tracker::new(request,Gray::of_frame(&anchor_frame),anchor_at)?;
+    drop(anchor_frame);
+    let mut samples=vec![anchor.clone()];
+    let mut lost_at=None;
+    let mut last_sample=anchor_at;
+    let total=(request.to-request.from).max(0.01);
+    let mut next_progress=0.25;
+    let mut progress=|done:f64|{
+        let f=(done/total).clamp(0.0,1.0) as f32;
+        if f>=next_progress{report(f);next_progress+=0.25;}
+    };
+    loop{
+        check()?;
+        let Some(frame)=decoder.next_frame().map_err(|e|e.to_string())? else{break;};
+        let at=decoder.position().map(|p|p.as_f64()).unwrap_or(last_sample+SAMPLE_STEP);
+        if at>request.to+0.01{break;}
+        if at-last_sample<SAMPLE_STEP-0.004{continue;}
+        last_sample=at;
+        if let Some(sample)=forward.push(at,Gray::of_frame(&frame)){samples.push(sample);}
+        else if at-forward.last_good>LOST_SECONDS{lost_at=Some(forward.last_good);break;}
+        progress(at-anchor_at);
+        if samples.len()>=12000{lost_at=Some(at);break;}
+    }
+    drop(decoder);
+    if request.to-forward.last_good>LOST_SECONDS+0.1{lost_at=Some(forward.last_good);}
+    // Seek one-second windows and replay each decoded window backwards.
+    // The two trackers have separate appearance models anchored to the same frame.
+    let mut right=anchor_at;
+    let mut last_reverse=anchor_at;
+    let mut reverse_lost=false;
+    while right>request.from+0.01 && samples.len()<12000 && !reverse_lost {
+        check()?;
+        let left=(right-1.0).max(request.from);
+        let mut decoder=open_at(request,left)?;
+        let mut window=Vec::new();
+        let mut last=left-SAMPLE_STEP;
+        loop{
+            check()?;
+            let Some(frame)=decoder.next_frame().map_err(|e|e.to_string())? else{break;};
+            let at=decoder.position().map(|p|p.as_f64()).unwrap_or(last+SAMPLE_STEP);
+            if at>=right-0.001{break;}
+            if at+0.005<left || at-last<SAMPLE_STEP-0.004{continue;}
+            last=at;
+            window.push((at,Gray::of_frame(&frame)));
         }
-        let fraction = ((at-request.from)/(request.to-request.from).max(0.01)).clamp(0.0,1.0) as f32;
-        if fraction >= next_progress {
-            report(fraction);
-            next_progress += 0.25;
+        for (at,gray) in window.into_iter().rev(){
+            check()?;
+            if last_reverse-at<SAMPLE_STEP*0.5{continue;}
+            last_reverse=at;
+            if let Some(sample)=backward.push(at,gray){samples.push(sample);}
+            else if backward.last_good-at>LOST_SECONDS{lost_at=Some(backward.last_good);reverse_lost=true;break;}
+            if samples.len()>=12000{lost_at=Some(at);break;}
         }
-        if samples.len() >= 12000 {
-            lost_at = Some(at);
-            break;
+        right=left;
+        progress((request.to-anchor_at).max(0.0)+(anchor_at-right));
+    }
+    if backward.last_good-request.from>LOST_SECONDS+0.1{lost_at=Some(backward.last_good);}
+    if samples.len()<2{return Err("Not enough reliable target points. Try another frame or a tighter box.".into());}
+    samples.sort_by(|a,b|a.at.total_cmp(&b.at));
+    let original=samples.clone();
+    for i in 1..samples.len()-1{
+        let (a,b,c)=(&original[i-1],&original[i],&original[i+1]);
+        if c.at-a.at<0.18 && (b.at-anchor.at).abs()>0.001{
+            samples[i].u=a.u*0.18+b.u*0.64+c.u*0.18;
+            samples[i].v=a.v*0.18+b.v*0.64+c.v*0.18;
         }
     }
-    if samples.len()<2 { return Err("Not enough reliable target points. Try another frame or a tighter box.".to_owned()); }
-    if lost_at.is_none() && request.to-last_good>LOST_SECONDS+0.1 { lost_at = Some(last_good); }
-    // A short, centred filter avoids one-frame wobble without adding delay;
-    // never smooth across a gap in confidence.
-    let original = samples.clone();
-    for i in 1..samples.len()-1 {
-        let (a,b,c) = (&original[i-1],&original[i],&original[i+1]);
-        if c.at-a.at < 0.18 {
-            samples[i].u = a.u*0.18+b.u*0.64+c.u*0.18;
-            samples[i].v = a.v*0.18+b.v*0.64+c.v*0.18;
-        }
-    }
-    Ok(TrackResult { samples,lost_at })
+    Ok(TrackResult{samples,anchor,lost_at})
 }
 
 /// Static zoom, crop, flips and rotation stay intact. The camera's X/Y
@@ -316,7 +361,7 @@ impl Studio {
         }
         self.flush_commit();
         let Some(clip)=self.clip(id).cloned() else { return; };
-        if !self.shis_can_track(&clip) {
+        if self.clip_locked(id,clip.lane) || !self.shis_can_track(&clip) {
             self.notify(&t("studio.shisTrackNotReady"),true);
             return;
         }
@@ -327,7 +372,11 @@ impl Studio {
         self.crop_mode=None;
         self.selection=vec![id.to_owned()];
         self.transition_selected=None;
-        self.seek(doc_view::start_s(&clip) as f32);
+        let start=doc_view::start_s(&clip) as f32;
+        let end=doc_view::end_s(&clip) as f32;
+        if self.playhead<start || self.playhead>=end {
+            self.seek(start+((end-start)*0.5).min(1.0));
+        }
         self.shis_track_pick=Some(TargetPick{clip:id.to_owned(),start:None,end:(0.0,0.0)});
         self.notify(&t("studio.shisTrackPickHint"),false);
     }
@@ -365,8 +414,8 @@ impl Studio {
         self.stage_guides.clear();
         let Some(start)=pick.start else { return true; };
         let Some(clip)=self.clip(&pick.clip).cloned() else { return true; };
-        if !self.shis_can_track(&clip) { self.notify(&t("studio.shisTrackNotReady"),true); return true; }
-        if (f64::from(self.playhead)-doc_view::start_s(&clip)).abs()>0.025 {
+        if self.clip_locked(&pick.clip,clip.lane) || !self.shis_can_track(&clip) { self.notify(&t("studio.shisTrackNotReady"),true); return true; }
+        if f64::from(self.playhead)<doc_view::start_s(&clip) || f64::from(self.playhead)>=doc_view::end_s(&clip) {
             self.shis_start_track(&pick.clip);
             return true;
         }
@@ -409,7 +458,8 @@ impl Studio {
         let speed=doc_view::speed(&clip);
         let from=doc_view::in_point_s(&clip);
         let to=from+doc_view::len_s(&clip)*speed;
-        let request=TrackRequest{path:media.path,size,from,to,center,half};
+        let anchor=doc_view::source_second(&clip,f64::from(self.playhead)).clamp(from,to);
+        let request=TrackRequest{path:media.path,size,from,anchor,to,center,half};
         let cancelled=Arc::new(AtomicBool::new(false));
         self.shis_track_job=Some(Arc::clone(&cancelled));
         self.notify(&t("studio.shisTrackWorking"),false);
@@ -436,11 +486,11 @@ impl Studio {
                     Ok(result)=>result,
                     Err(error)=>{studio.notify(&format!("{}: {}",t("studio.shisTrackFailed"),error),true);return;}
                 };
-                if studio.clip(&id)!=Some(&original) || !studio.shis_can_track(&original) {
+                if studio.clip(&id)!=Some(&original) || studio.clip_locked(&id,original.lane) || !studio.shis_can_track(&original) {
                     studio.notify(&t("studio.shisTrackChanged"),true);return;
                 }
                 let Some(item)=doc_view::parse::<ItemId>(&id) else {return;};
-                let first=&result.samples[0];
+                let first=&result.anchor;
                 let mut commands=Vec::with_capacity(result.samples.len()*2);
                 let start=doc_view::start_s(&original);
                 for sample in &result.samples {
@@ -454,7 +504,7 @@ impl Studio {
                 studio.apply(Command::Batch{commands});
                 if !studio.clip(&id).is_some_and(|clip| !clip.picture.offset_x.keys.is_empty() && !clip.picture.offset_y.keys.is_empty()) { return; }
                 studio.selection=vec![id];
-                studio.seek(start as f32);
+                studio.seek((start+(result.anchor.at-from)/speed) as f32);
                 if let Some(lost)=result.lost_at {
                     studio.notify(&format!("{} {:.2}s", t("studio.shisTrackPartial"), start+(lost-from)/speed),true);
                 } else {

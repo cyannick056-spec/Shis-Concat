@@ -355,6 +355,8 @@ pub struct Preferences {
     pub shis_caption_placement: usize,
     /// Custom X/Y offsets as output-frame fractions, centred at zero.
     pub shis_caption_custom: [f64; 2],
+    pub shis_caption_scale: f64,
+    pub shis_caption_rotation: f64,
     /// The caption style captions are set in, by id; `None` and a style no
     /// longer installed are Classic.
     pub caption_look: Option<String>,

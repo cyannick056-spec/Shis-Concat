@@ -307,6 +307,7 @@ export global Editor {
     /// selection — the way `clip-pressed` does for the lanes.
     callback stage-pressed(x: float, y: float, additive: bool);
     callback shis-stage-effects(x: float, y: float, own: bool);
+    callback shis-stage-lock(x: float, y: float);
     /// A double-click on the stage, where `stage-pressed` is. On a title
     /// Rust changes `words-edit-token`; on anything else it does nothing.
     callback stage-double-pressed(x: float, y: float);

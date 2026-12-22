@@ -323,7 +323,7 @@ export component PresetStack inherits VerticalLayout {
     property <length> cell-gap: 8px;
     property <length> cell-w: (root.width - 2 * root.pad
         - (root.columns - 1) * root.cell-gap) / root.columns;
-    property <length> cell-h: 64px;
+    property <length> cell-h: 96px;
     property <int> rows: ceil(root.catalogue.length / root.columns);
 
     /// Links that belong to another section's controls - the audio
@@ -759,7 +759,22 @@ export component PresetStack inherits VerticalLayout {
                 // A mark for the shelf it is on, over its name: what kind
                 // of change it makes, at a glance, while the word says
                 // which one.
-                VerticalLayout {
+                if entry.art.width > 0: Rectangle {
+                    x: 4px; y: 4px; width: parent.width - 8px; height: parent.height - 25px;
+                    border-radius: Theme.r-sm; clip: true;
+                    Image { source: entry.art; width: parent.width; height: parent.height; image-fit: cover; }
+                    if tile.in-chain: Rectangle {
+                        x: 3px; y: 3px; width: 20px; height: 20px; border-radius: 10px;
+                        background: Theme.accent;
+                        Icon {glyph: Glyph.check; size: 12px; tint: Theme.on-accent;}
+                    }
+                }
+                if entry.art.width > 0: Text {
+                    x: 4px; y: parent.height - 20px; width: parent.width - 8px; height: 19px;
+                    text: entry.name; color: tile.in-chain ? Theme.accent : Theme.fg;
+                    font-size: Theme.fs-sm; horizontal-alignment: center; overflow: elide;
+                }
+                if entry.art.width == 0: VerticalLayout {
                     x: 4px;
                     width: parent.width - 8px;
                     alignment: center;

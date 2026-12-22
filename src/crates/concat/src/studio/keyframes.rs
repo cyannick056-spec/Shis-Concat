@@ -2157,7 +2157,7 @@ impl Studio {
             return Vec::new();
         };
         let kind = self.kind(clip);
-        let locked = self.lane_locked(clip.lane);
+        let locked = self.clip_locked(id,clip.lane);
         let playhead = f64::from(self.playhead);
         let straddled = doc_view::start_s(clip) < playhead && playhead < doc_view::end_s(clip);
 
@@ -2261,6 +2261,7 @@ impl Studio {
         ];
         // Shis: copy only the framing; paste to selected images/videos in a single undo step.
         if matches!(kind, Kind::Image | Kind::Video) {
+            rows.push(check("shis-toggle-clip-lock", &t("studio.shisToggleClipLock"), "", self.shis_locked_clips.contains(id), true));
             rows.push(action("shis-clip-effects", t("studio.shisClipEffects"), Glyph::Sparkle, "", !locked));
             rows.push(action("shis-clip-effects-own", t("studio.shisClipEffectsOwn"), Glyph::Sparkle, "", !locked));
             if kind == Kind::Video {
@@ -2866,7 +2867,7 @@ impl Studio {
             .iter()
             .filter(|id| {
                 self.clip(id).is_some_and(|clip| {
-                    self.kind(clip) != Kind::Audio && !self.lane_locked(clip.lane)
+                    self.kind(clip) != Kind::Audio && !self.clip_locked(id,clip.lane)
                 })
             })
             .cloned()

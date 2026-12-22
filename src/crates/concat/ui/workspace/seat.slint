@@ -258,6 +258,7 @@ export component Seat inherits Rectangle {
                 Editor.stage-pressed(x, y, additive);
             }
             stage-double-pressed(x, y) => { Editor.stage-double-pressed(x, y); }
+            shis-stage-lock(x, y) => { Editor.shis-stage-lock(x, y); }
             shis-stage-effects(x, y, own) => { Editor.shis-stage-effects(x, y, own); }
             stage-grip-pressed(id, grip, x, y) => {
                 Editor.blur();

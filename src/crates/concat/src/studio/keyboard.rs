@@ -165,6 +165,10 @@ impl Studio {
         else {
             return;
         };
+        if action=="shis-toggle-clip-lock" {self.shis_toggle_clip_lock(id);return;}
+        if self.shis_locked_clips.contains(id) && !matches!(action,"copy"|"shis-copy-framing"|"shis-track-cancel") {
+            self.notify(&t("studio.shisClipLockProtected"),true);return;
+        }
         match action {
             "copy" => self.copy_clips(Some(id)),
             "shis-track-target" => self.shis_start_track(id),
@@ -219,7 +223,7 @@ impl Studio {
                         continue;
                     };
                     // Don't replace handmade motion, or touch a locked or non-picture track.
-                    if self.lane_locked(picture.lane)
+                    if self.clip_locked(target,picture.lane)
                         || !matches!(self.kind(picture), Kind::Image | Kind::Video)
                         || !picture.picture.scale.keys.is_empty()
                         || !picture.picture.offset_x.keys.is_empty()
@@ -444,7 +448,7 @@ impl Studio {
         self.selection = self
             .clips()
             .into_iter()
-            .filter(|(_, clip)| !self.lane_locked(clip.lane))
+            .filter(|(id, clip)| !self.clip_locked(id,clip.lane))
             .map(|(id, _)| id)
             .collect();
     }

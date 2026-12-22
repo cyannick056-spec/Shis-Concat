@@ -1210,6 +1210,8 @@ pub struct Studio {
     pub stage_guides: Vec<StageGuideData>,
     /// The next stage click places newly generated subtitles.
     pub shis_caption_pick: bool,
+    shis_caption_drag: Option<(i32,f32,f32,[f64;2],f64,f64)>,
+    shis_locked_clips: HashSet<String>,
     shis_track_pick: Option<shis_tracking::TargetPick>,
     shis_track_job: Option<Arc<std::sync::atomic::AtomicBool>>,
     pub shis_history_reveal: (i32, i32),
@@ -3076,6 +3078,8 @@ impl Studio {
             gesture: Gesture::None,
             stage_guides: Vec::new(),
             shis_caption_pick: false,
+            shis_caption_drag: None,
+            shis_locked_clips: HashSet::new(),
             shis_track_pick: None,
             shis_track_job: None,
             shis_history_reveal: (0, -1),

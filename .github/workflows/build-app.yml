@@ -1,4 +1,4 @@
-name: Build app - Shis target tracking beta Windows portable
+name: Build app - Shis refined editing Windows portable
 
 # Builds Concat - the Slint window, `src/crates/concat` - for every
 # platform and architecture it ships on, each on a runner of that
@@ -50,7 +50,7 @@ name: Build app - Shis target tracking beta Windows portable
 # artifacts of the run; nothing is published.
 on:
   push:
-    branches: [shis/target-tracking-0.2.14]
+    branches: [shis/refined-editor-0.2.14]
   workflow_dispatch:
 
 permissions:
@@ -1067,21 +1067,21 @@ jobs:
           Drag one caption into place, then right-click it on the timeline
           to match that X/Y position on its track or all caption tracks.
           Locked tracks and animated positions are skipped.
-          Right-click the image/video itself: Effects on this clip or Shis effects.
+          Right-click the image/video itself: Effects on this clip, Shis effects, or Lock / unlock this clip. Locks protect clips during the open project session.
           Shis cards apply to selected clips instead of timeline layers.
-          Captions: Choose with mouse, then click in preview to place every caption.
+          Captions: Position visually, drag, scale or rotate HOLA, then finish.
           Undo/redo reveals the affected clip and its original editing position.
-          Target tracking beta: right-click a video > Follow target (beta).
+          Target tracking beta: pause on a clear frame then right-click a video > Follow target (beta). Tracks both directions.
           Set camera zoom first, then select a tight box over the target in preview.
           Tracking runs in the background, adds editable X/Y keyframes, and
           stops if the target is lost. Esc or Cancel tracking aborts the job.
           This portable build is unsigned and shares Concat's project
           and preference format. Close the official editor first.
-          Source: https://github.com/cyannick056-spec/Shis-Concat/tree/shis/target-tracking-0.2.14
+          Source: https://github.com/cyannick056-spec/Shis-Concat/tree/shis/refined-editor-0.2.14
           '@ | Set-Content -LiteralPath "$dir\SHIS-README.txt" -Encoding UTF8
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Shis-Concat-0.2.14-Target-Tracking-Beta-Windows-x64-Portable
+          name: Shis-Concat-0.2.14-Refined-Editing-Windows-x64-Portable
           path: stage/Concat-*-windows-x86_64/*
           if-no-files-found: error

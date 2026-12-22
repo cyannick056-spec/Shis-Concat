@@ -53,7 +53,7 @@ impl Studio {
         let Some(clip) = self.clip(id).cloned() else {
             return;
         };
-        if self.lane_locked(clip.lane) {
+        if self.clip_locked(id,clip.lane) {
             return;
         }
         // Whatever the inspector still holds for the clip selected until
@@ -121,6 +121,7 @@ impl Studio {
             .iter()
             .filter_map(|clip_id| {
                 let clip = self.clip(clip_id)?;
+                if self.clip_locked(clip_id,clip.lane) {return None;}
                 Some(MoveOrigin {
                     clip: clip_id.clone(),
                     row: self.row_of_lane(clip.lane),
@@ -140,6 +141,7 @@ impl Studio {
     /// document's own rules; the document as it is when they refuse it.
     fn preview_edit(&mut self, command: &Command) {
         let shown = doc_view::preview(&self.document, command)
+            .filter(|candidate| self.shis_preserves_locks(candidate))
             .unwrap_or_else(|| Doc::clone(&self.document));
         self.echo = Some(shown);
     }

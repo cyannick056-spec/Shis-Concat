@@ -454,6 +454,7 @@ export struct CaptionsSheetData {
     /// How heard words are cut: 0 a short line, 1 two lines, 2 one word.
     split: int,
     placement: int,
+    shis-previewing: bool,
     running: bool,
     /// 0..1: where the transcription surely is.
     progress: float,
@@ -648,7 +649,7 @@ export component CaptionsForm inherits VerticalLayout {
                 block: true;
                 ghost: true;
                 glyph: Glyph.fit;
-                label: I18n.t("studio.shisCaptionMouse");
+                label: root.data.shis-previewing ? I18n.t("studio.shisCaptionPreviewDone") : I18n.t("studio.shisCaptionMouse");
                 clicked => { root.placement-changed(4); }
             }
         }

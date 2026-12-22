@@ -155,6 +155,7 @@ struct Subject {
     /// The look chosen when the run began.
     look: (f64, f64),
     offset_x: f64,
+    transform: (f64,f64),
     /// The transcriber model, and the thirty-second windows whisper reads
     /// the sound in: what the run's timing is kept by.
     model: String,
@@ -203,6 +204,8 @@ pub struct CaptionsPane {
     pub split: usize,
     pub placement: usize,
     pub shis_custom: [f64; 2],
+    pub shis_scale: f64,
+    pub shis_rotation: f64,
     pub running: bool,
     /// How far the running transcription looks.
     pub pace: Pace,
@@ -293,6 +296,22 @@ impl CaptionsPane {
             CaptionsMsg::SplitChanged(index) => self.split = (index.max(0) as usize).min(3),
             CaptionsMsg::PlacementChanged(index) => {
                 if index == 4 {
+                    if studio.shis_caption_pick {
+                        studio.shis_caption_pick=false;
+                        studio.notify(&t("studio.shisCaptionPicked"),false);
+                        return;
+                    }
+                    if self.placement!=3 {
+                        self.shis_custom=[0.0,self.look().0];
+                        self.shis_scale=1.0;
+                        self.shis_rotation=0.0;
+                    }
+                    self.placement=3;
+                    studio.prefs.shis_caption_placement=3;
+                    studio.prefs.shis_caption_custom=self.shis_custom;
+                    studio.prefs.shis_caption_scale=self.shis_scale;
+                    studio.prefs.shis_caption_rotation=self.shis_rotation;
+                    studio.prefs.save(&studio.host.dirs);
                     studio.pause();
                     studio.end_hover();
                     studio.crop_mode = None;
@@ -309,6 +328,7 @@ impl CaptionsPane {
                 }
             }
             CaptionsMsg::Begin => {
+                studio.shis_caption_pick=false;
                 if self.from_voice {
                     self.run_sound(studio);
                 } else {
@@ -372,7 +392,7 @@ impl CaptionsPane {
                                 subject.start
                             );
                             let _told = crate::studio::Asked::told();
-                            studio.shis_place_captions(commands, subject.offset_x);
+                            studio.shis_place_captions(commands, subject.offset_x,subject.transform);
                             studio.notify(&tf("captions.addedCaptions", &[&count]), false);
                         }
                     }
@@ -602,7 +622,7 @@ impl CaptionsPane {
             crate::studio::file_name_of(&path.to_string_lossy())
         );
         let _told = crate::studio::Asked::told();
-        studio.shis_place_captions(commands, self.offset_x());
+        studio.shis_place_captions(commands, self.offset_x(),self.shis_transform());
         studio.notify(&tf("captions.addedCaptions", &[&count]), false);
     }
 
@@ -731,6 +751,8 @@ impl CaptionsPane {
                 .filter(|code| language_row(Some(code)) > 0),
             placement: studio.prefs.shis_caption_placement.min(3),
             shis_custom: studio.prefs.shis_caption_custom.map(|v| if v.is_finite() { v.clamp(-0.5, 0.5) } else { 0.0 }),
+            shis_scale: studio.prefs.shis_caption_scale,
+            shis_rotation: studio.prefs.shis_caption_rotation,
             timings: std::mem::take(&mut self.timings),
             shown: self.shown,
             ..CaptionsPane::default()
@@ -761,6 +783,18 @@ impl CaptionsPane {
 
     fn offset_x(&self) -> f64 {
         if self.placement == 3 { self.shis_custom[0] } else { 0.0 }
+    }
+
+    pub fn shis_transform(&self)->(f64,f64){
+        if self.placement!=3{return (1.0,0.0);}
+        let scale=if self.shis_scale.is_finite() && self.shis_scale>0.0 {self.shis_scale.clamp(0.25,4.0)}else{1.0};
+        let rotation=if self.shis_rotation.is_finite(){self.shis_rotation.clamp(-180.0,180.0)}else{0.0};
+        (scale,rotation)
+    }
+
+    pub fn shis_preview_height(&self,studio:&Studio)->f64 {
+        let (_,style_scale)=caption_base(studio);
+        (CAPTION_SIZES[1]*style_scale*self.shis_transform().0*1.45).clamp(0.01,0.75)
     }
 
     pub fn set_shis_position(&mut self, x: f32, y: f32) {
@@ -805,7 +839,7 @@ impl CaptionsPane {
             studio.playhead
         );
         let _told = crate::studio::Asked::told();
-        studio.shis_place_captions(commands, self.offset_x());
+        studio.shis_place_captions(commands, self.offset_x(),self.shis_transform());
         studio.notify(&tf("captions.addedCaptions", &[&count]), false);
     }
 
@@ -882,6 +916,7 @@ impl CaptionsPane {
             speed,
             look: self.look(),
             offset_x: self.offset_x(),
+            transform: self.shis_transform(),
             model,
             windows,
         });
@@ -970,6 +1005,7 @@ impl CaptionsPane {
             language_fixed: english_only,
             split: self.split as i32,
             placement: self.placement as i32,
+            shis_previewing: studio.shis_caption_pick,
             running: self.running,
             progress: self.pace.floor,
             ceiling: self.pace.ceiling,

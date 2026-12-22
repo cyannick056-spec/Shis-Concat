@@ -805,6 +805,21 @@ component StageOverlay inherits Rectangle {
         y: 0;
         width: root.width;
         height: root.height;
+        if entry.id == "shis-caption-preview": Rectangle {
+            x: (entry.cx-entry.w/2)*parent.width;
+            y: (entry.cy-entry.h/2)*parent.height;
+            width: entry.w*parent.width;
+            height: entry.h*parent.height;
+            transform-rotation: entry.rotation*1deg;
+            Text {
+                text: "HOLA";
+                width: parent.width; height: parent.height;
+                font-size: parent.height*0.73;
+                font-weight: 700;
+                color: #ffffff;
+                horizontal-alignment: center; vertical-alignment: center;
+            }
+        }
         if entry.selected && !root.picking: StageItem {
             x: 0;
             y: 0;
@@ -896,6 +911,7 @@ export component PreviewPane inherits Rectangle {
     property <float> shis-context-x;
     property <float> shis-context-y;
     callback shis-stage-effects(x: float, y: float, own: bool);
+    callback shis-stage-lock(x: float, y: float);
     callback stage-grip-pressed(id: string, grip: int, x: float, y: float);
     callback stage-dragged(x: float, y: float, snap: bool);
     callback stage-released();
@@ -1576,6 +1592,17 @@ export component PreviewPane inherits Rectangle {
                 checked: false,
             },
             {
+                id: "shis-toggle-clip-lock",
+                label: I18n.t("studio.shisToggleClipLock"),
+                kind: MenuRow.action,
+                glyph: Glyph.lock,
+                shortcut: "",
+                enabled: root.source-name == "",
+                danger: false,
+                checkable: false,
+                checked: false,
+            },
+            {
                 id: "save-frame",
                 label: I18n.t("previewPane.saveFrameAs"),
                 kind: MenuRow.action,
@@ -1587,11 +1614,13 @@ export component PreviewPane inherits Rectangle {
                 checked: false,
             },
         ];
-        menu-height: 3 * MenuMetrics.action + MenuMetrics.padding;
+        menu-height: 4 * MenuMetrics.action + MenuMetrics.padding;
         token: root.frame-token;
         selected(id) => {
             if (id == "save-frame") {
                 root.save-frame();
+            } else if (id == "shis-toggle-clip-lock") {
+                root.shis-stage-lock(root.shis-context-x,root.shis-context-y);
             } else if (id == "shis-clip-effects" || id == "shis-clip-effects-own") {
                 root.shis-stage-effects(root.shis-context-x, root.shis-context-y, id == "shis-clip-effects-own");
             }

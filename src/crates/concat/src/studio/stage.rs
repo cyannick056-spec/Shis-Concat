@@ -189,11 +189,20 @@ impl Studio {
     }
 
     pub fn stage_items(&self) -> Vec<StageItemData> {
+        if self.shis_caption_pick {
+            let (scale,rotation)=self.captions.shis_transform();
+            let (w,h)=self.output_size();
+            let height=self.captions.shis_preview_height(self);
+            return vec![StageItemData{id:"shis-caption-preview".into(),kind:ClipKind::Text,selected:true,
+                cx:(0.5+self.captions.shis_custom[0]) as f32,cy:(0.5+self.captions.shis_custom[1]) as f32,
+                w:(height*2.6*f64::from(h.max(1))/f64::from(w.max(1))) as f32,h:height as f32,
+                rotation:rotation as f32,scale:scale as f32,mask:-1,..Default::default()}];
+        }
         self.stage_clips()
             .into_iter()
             .map(|(id, clip)| {
                 let footprint = self.footprint(clip);
-                let selected = self.selection.contains(&id);
+                let selected = self.selection.contains(&id) && !self.clip_locked(&id,clip.lane);
                 let mut item = StageItemData {
                     id: id.as_str().into(),
                     kind: kind_of(self.doc(), clip),
@@ -317,7 +326,7 @@ impl Studio {
         let id = self.sole_selection()?;
         self.stage_clips()
             .into_iter()
-            .any(|(shown, clip)| shown == id && self.crop_source(clip).is_some())
+            .any(|(shown, clip)| shown == id && !self.clip_locked(&shown,clip.lane) && self.crop_source(clip).is_some())
             .then_some(id)
     }
 
@@ -413,7 +422,7 @@ impl Studio {
         let Some(clip) = self.clip(id).cloned() else {
             return;
         };
-        if self.lane_locked(clip.lane) {
+        if self.clip_locked(id,clip.lane) {
             return;
         }
         let Some(source) = self.crop_source(&clip) else {
@@ -452,6 +461,7 @@ impl Studio {
         y: f64,
     ) -> Option<Gesture> {
         let clip = self.clip(id)?;
+        if self.clip_locked(id,clip.lane) {return None;}
         let source = self.crop_source(clip)?;
         let (width, height) = self.output_size();
         Some(Gesture::StageCrop {
@@ -474,7 +484,17 @@ impl Studio {
             .rev()
             .filter(|(_, clip)| !self.lane_locked(clip.lane))
             .find(|(_, clip)| self.footprint(clip).contains(x, y, frame))
+            .filter(|(id,clip)| !self.clip_locked(id,clip.lane))
             .map(|(id, _)| id)
+    }
+
+    /// Right-click can unlock the topmost picture even when it has no grips.
+    pub fn shis_stage_lock(&mut self,x:f32,y:f32) {
+        let frame=self.output_size();
+        let id=self.stage_clips().into_iter().rev()
+            .find(|(_,clip)| matches!(self.kind(clip),Kind::Video|Kind::Image) && self.footprint(clip).contains(f64::from(x),f64::from(y),frame))
+            .map(|(id,_)|id);
+        if let Some(id)=id {self.shis_toggle_clip_lock(&id);}
     }
 
     /// Open the chain for the topmost unlocked picture at the right-click point.
@@ -496,13 +516,12 @@ impl Studio {
     pub fn stage_pressed(&mut self, x: f32, y: f32, additive: bool) {
         if self.shis_track_press(x, y) { return; }
         if self.shis_caption_pick {
-            self.shis_caption_pick = false;
-            self.gesture = Gesture::None;
-            self.captions.set_shis_position(x, y);
-            self.prefs.shis_caption_placement = 3;
-            self.prefs.shis_caption_custom = self.captions.shis_custom;
-            self.prefs.save(&self.host.dirs);
-            self.notify(&t("studio.shisCaptionPicked"), false);
+            self.gesture=Gesture::None;
+            let at=self.stage_items();
+            let inside=at.first().is_some_and(|item| (x-item.cx).abs()<=item.w/2.0 && (y-item.cy).abs()<=item.h/2.0);
+            if !inside {self.captions.set_shis_position(x,y);}
+            let (scale,rotation)=self.captions.shis_transform();
+            self.shis_caption_drag=Some((-1,x,y,self.captions.shis_custom,scale,rotation));
             return;
         }
         // An armed eyedropper takes the press before a brush or a move.
@@ -571,7 +590,7 @@ impl Studio {
             .stage_clips()
             .into_iter()
             .filter(|(shown, clip)| {
-                self.selection.iter().any(|held| held == shown) && !self.lane_locked(clip.lane)
+                self.selection.iter().any(|held| held == shown) && !self.clip_locked(shown,clip.lane)
             })
             .map(|(shown, clip)| {
                 // A keyed clip is dragged from where its ride has it at
@@ -598,7 +617,7 @@ impl Studio {
     /// its words opened for typing in the inspector. Anything else, and a
     /// brush or an eyedropper at work, is left as the two presses left it.
     pub fn stage_double_pressed(&mut self, x: f32, y: f32) {
-        if self.picking.is_some() || self.paint_target().is_some() {
+        if self.shis_caption_pick || self.shis_track_pick.is_some() || self.picking.is_some() || self.paint_target().is_some() {
             return;
         }
         let Some(id) = self.stage_hit(f64::from(x), f64::from(y)) else {
@@ -638,10 +657,15 @@ impl Studio {
     /// A press on a grip of `id`'s box: a corner scales, the handle above
     /// turns. Both work about the picture's centre, in frame pixels.
     pub fn stage_grip_pressed(&mut self, id: &str, grip: i32, x: f32, y: f32) {
+        if self.shis_caption_pick && id=="shis-caption-preview" {
+            let (scale,rotation)=self.captions.shis_transform();
+            self.shis_caption_drag=Some((grip,x,y,self.captions.shis_custom,scale,rotation));
+            return;
+        }
         let Some(clip) = self.clip(id).cloned() else {
             return;
         };
-        if self.lane_locked(clip.lane) {
+        if self.clip_locked(id,clip.lane) {
             return;
         }
         // A crop grip, numbered forty past the grip it stands on: a corner
@@ -770,6 +794,24 @@ impl Studio {
     /// the monitor composites it.
     pub fn stage_dragged(&mut self, x: f32, y: f32, snap: bool) {
         if self.shis_track_drag(x, y) { return; }
+        if self.shis_caption_pick {
+            if let Some((grip,sx,sy,position,scale,rotation))=self.shis_caption_drag {
+                if grip==-1 {
+                    self.captions.shis_custom=[(position[0]+f64::from(x-sx)).clamp(-0.5,0.5),(position[1]+f64::from(y-sy)).clamp(-0.5,0.5)];
+                }else{
+                    let (w,h)=self.output_size();
+                    let vector=|x:f32,y:f32|((f64::from(x)-0.5-position[0])*f64::from(w),(f64::from(y)-0.5-position[1])*f64::from(h));
+                    let (ax,ay)=vector(sx,sy);let (bx,by)=vector(x,y);
+                    if grip==4 {
+                        let degrees=(by.atan2(bx)-ay.atan2(ax)).to_degrees();
+                        self.captions.shis_rotation=(rotation+degrees+180.0).rem_euclid(360.0)-180.0;
+                    }else{
+                        self.captions.shis_scale=(scale*bx.hypot(by)/ax.hypot(ay).max(1.0)).clamp(0.25,4.0);
+                    }
+                }
+            }
+            return;
+        }
         let mut gesture = std::mem::replace(&mut self.gesture, Gesture::None);
         if let Gesture::Paint {
             clip,
@@ -1133,6 +1175,14 @@ impl Studio {
     /// transform command per picture, batched when there are several.
     pub fn stage_released(&mut self) {
         if self.shis_track_release() { return; }
+        if self.shis_caption_pick {
+            self.shis_caption_drag=None;
+            self.prefs.shis_caption_placement=3;
+            self.prefs.shis_caption_custom=self.captions.shis_custom;
+            (self.prefs.shis_caption_scale,self.prefs.shis_caption_rotation)=self.captions.shis_transform();
+            self.prefs.save(&self.host.dirs);
+            return;
+        }
         self.stage_guides.clear();
         let overlay = matches!(self.gesture, Gesture::Paint { .. })
             .then(|| self.stroke_overlay())

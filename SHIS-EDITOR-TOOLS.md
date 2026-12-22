@@ -20,3 +20,10 @@ License: see LICENSE and THIRD_PARTY_NOTICES.md.
 ## Tracking beta
 
 Set your camera zoom first. Right-click an unlocked video on a timeline and choose Follow target (beta). The monitor seeks to the first frame; drag a small box around a textured target, or click. This uses classical forward/backward optical flow with appearance checks, no model downloads. The camera maintains the existing crop/zoom and writes X/Y keyframes to centre the target. If confidence is lost, it stops and reports a partial track, rather than guessing for the remaining clip. Reversed/variable-speed, stabilized, and already animated transforms are not supported. Very small, flat or occluded targets may lose tracking; insufficient zoom can expose empty edges. Esc cancels a running job. Review the result before exporting.
+
+## Refined editing update
+
+- Target tracking starts from the currently visible frame inside the selected video; choose another clear frame if necessary. It analyzes both directions, with one-second reverse decode windows to limit memory. The camera keys reference the selected anchor. If tracking loses detail the result remains partial; manual correction may be needed.
+- Right-click a video or image on the timeline or preview to toggle its individual lock. Locked clips refuse direct edits and indirect magnetic changes. The lock is view state for the current project session (not saved to the project file). Timeline lock indicators remain clickable by right-click. Undo/redo remain explicit history operations.
+- Effect picker uses the original catalogue stills when available, and icon fallback for audio or unavailable art.
+- Captions: Position visually shows a preview-only HOLA sample, draggable with resize/rotation handles. Done positioning stores its placement and transform; generated/imported subtitle clips inherit them. The sample is illustrative and not a literal preview of every style or line of caption text. It is not a timeline clip and is not exported.
