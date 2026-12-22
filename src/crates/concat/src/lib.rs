@@ -918,6 +918,26 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
 
     let editor = app.global::<Editor>();
 
+    editor.on_shis_toolbar_edit(on_window!(|state, operation: SharedString, value: SharedString, at: i32| {
+        state.shis_toolbar_edit(operation.as_str(), value.as_str(), at);
+    }));
+    editor.on_shis_attribute_action(on_window!(|state, operation: SharedString, name: SharedString,
+        transform: bool, crop: bool, effects: bool, motion: bool, sound: bool| {
+        state.shis_attribute_action(operation.as_str(), name.as_str(), [transform, crop, effects, motion, sound]);
+    }));
+    editor.on_shis_tool_action(move |action: SharedString| {
+        match action.as_str() {
+            "save" | "import" | "export" | "settings" | "start" | "end" | "prev-edit" | "next-edit" | "preview-full" => {
+                Shell::with(|_, app| app.invoke_app_menu_selected(action.clone()));
+            }
+            _ => Shell::with(|shell, app| {
+                shell.studio.borrow_mut().shis_extra_tool(action.as_str());
+                shell.studio.borrow_mut().refresh_art();
+                shell.studio.borrow().publish(&app, &shell.models);
+            }),
+        }
+    });
+
     // ── the launch screen ──
     app.on_start_compose(on_window!(|state| {
         state.handle(Msg::Start(StartMsg::Compose));
@@ -1579,6 +1599,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     // filtering, so the panel only reports what was pressed.
     {
         let library = app.global::<Library>();
+        library.on_shis_hover_preview(move |id: SharedString| {
+            Shell::with(|shell, app| shell.studio.borrow_mut().shis_hover_effect(&app, id.as_str()));
+        });
         library.on_query_changed(on_window!(|state, shelf: i32, text: SharedString| {
             state.library_query(shelf, &text);
         }));
@@ -2124,6 +2147,16 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
             }
 
             // ── dispatch ──
+            if app.global::<Editor>().get_shis_toolbar_open() || app.global::<Editor>().get_shis_attributes_open() {
+                if chord.as_deref() == Some("escape") {
+                    let mut state = shell.studio.borrow_mut();
+                    state.shis_toolbar_edit("cancel", "", 0);
+                    state.shis_attribute_action("close", "", [false; 5]);
+                    state.publish(&app, &shell.models);
+                    handled = true;
+                }
+                return;
+            }
             let Some(chord) = chord else {
                 return;
             };
@@ -2756,6 +2789,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                         ui_action if ui_action.starts_with("shis-ui-") => {
                             scale_change = shis_workspace_action(&mut state, ui_action);
                         }
+                        "shis-attributes-open" => state.shis_extra_tool("attributes"),
                         "add-selected" => state.handle(Msg::Media(MediaMsg::AddSelectedAtPlayhead)),
                         // The launch screen's own verb, from the menu bar:
                         // the picker, the check and the notice are all one
@@ -3332,6 +3366,7 @@ fn shis_workspace_action(state: &mut Studio, action: &str) -> Option<i32> {
         "shis-ui-open" | "shis-ui-home" => shis_view_page(state, 1),
         "shis-ui-back" => shis_view_page(state, 0),
         "shis-ui-size" => shis_view_page(state, 2),
+        "shis-ui-toolbar" => state.shis_toolbar_edit("open", "", 0),
         "shis-ui-layouts" => shis_view_page(state, 3),
         "shis-ui-panels" => shis_view_page(state, 4),
         "shis-ui-guides" => {

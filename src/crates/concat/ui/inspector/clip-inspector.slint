@@ -95,6 +95,9 @@ export struct LibraryViewData {
 /// through the workspace to reach three sibling panels would be a lot of
 /// plumbing for a fact that has one owner.
 export global Library {
+    in-out property <string> shis-preview-id;
+    in-out property <[image]> shis-preview-frames;
+    callback shis-hover-preview(id: string);
     /// One view per shelf, indexed by the numbers `PresetStack.shelf` uses:
     /// 0 filters, 1 effects, 2 audio, 3 transitions.
     in property <[LibraryViewData]> views;
@@ -755,6 +758,27 @@ export component PresetStack inherits VerticalLayout {
 
             for entry[index] in root.catalogue: tile := Rectangle {
                 property <bool> in-chain: root.in-chain(entry.id);
+                property <bool> hovering: tile-touch.has-hover || star-touch.has-hover;
+                property <bool> requested: false;
+                property <int> preview-frame: 0;
+                property <bool> preview-playing: tile.hovering && Library.shis-preview-id == entry.id
+                    && Library.shis-preview-frames.length > 0;
+                changed hovering => {
+                    tile.requested = false;
+                    if (!tile.hovering && Library.shis-preview-id == entry.id) { Library.shis-hover-preview(""); }
+                }
+                changed preview-playing => { tile.preview-frame = 0; }
+                Timer {
+                    interval: 260ms;
+                    running: tile.hovering && !tile.requested && entry.art.width > 0;
+                    triggered => { tile.requested = true; Library.shis-hover-preview(entry.id); }
+                }
+                Timer {
+                    interval: 83ms;
+                    running: tile.preview-playing;
+                    triggered => { tile.preview-frame = Math.mod(tile.preview-frame + 1,
+                        Math.max(1, Library.shis-preview-frames.length)); }
+                }
 
                 x: root.pad + mod(index, root.columns) * (root.cell-w + root.cell-gap);
                 y: floor(index / root.columns) * (root.cell-h + root.cell-gap);
@@ -781,7 +805,7 @@ export component PresetStack inherits VerticalLayout {
                 if entry.art.width > 0: Rectangle {
                     x: 4px; y: 4px; width: parent.width - 8px; height: parent.height - 25px;
                     border-radius: Theme.r-sm; clip: true;
-                    Image { source: entry.art; width: parent.width; height: parent.height; image-fit: cover; }
+                    Image { source: tile.preview-playing ? Library.shis-preview-frames[tile.preview-frame] : entry.art; width: parent.width; height: parent.height; image-fit: cover; }
                     if tile.in-chain: Rectangle {
                         x: 3px; y: 3px; width: 20px; height: 20px; border-radius: 10px;
                         background: Theme.accent;
@@ -861,9 +885,8 @@ export component PresetStack inherits VerticalLayout {
                 tile-touch := TouchArea {
                     // Below the star in the tree, so the star's own area wins
                     // the clicks that land on it.
-                    enabled: !tile.in-chain;
                     mouse-cursor: pointer;
-                    clicked => { root.add(entry.id); }
+                    clicked => { if (!tile.in-chain) { root.add(entry.id); } }
                 }
             }
         }
@@ -3322,12 +3345,14 @@ export component AnimatePanel inherits VerticalLayout {
         I18n.t("motion.zoomOut"), I18n.t("motion.pop"), I18n.t("motion.drop"),
         I18n.t("motion.rise"), I18n.t("motion.spin"), I18n.t("motion.flip"),
         I18n.t("motion.swing"), I18n.t("motion.squash"),
+        "Shis Zoom suave", "Shis Impacto suave", "Shis Giro rápido", "Shis Deslizamiento diagonal",
     ];
     /// The loops' names in Cycle::ALL's order.
     property <[string]> loops: [
         I18n.t("motion.pulse"), I18n.t("motion.heartbeat"), I18n.t("motion.float"),
         I18n.t("motion.wiggle"), I18n.t("motion.sway"), I18n.t("motion.jitter"),
         I18n.t("motion.spinLoop"), I18n.t("motion.flicker"), I18n.t("motion.breathe"),
+        "Shis Zoom sutil", "Shis Flotación orbital", "Shis Rebote rítmico", "Shis Cámara suave",
     ];
     /// An entrance or an exit longer than the clip would never finish.
     property <float> limit: Math.max(0.1, Math.min(10, root.selected.duration));

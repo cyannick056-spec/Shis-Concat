@@ -504,15 +504,15 @@ export component ConfigPane inherits Rectangle {
                 : root.jump-section == "Effects" ? 2 : 0;
             return;
         }
-        if (root.jump-tab == "Video") { root.tab = 0; }
+        if (root.jump-tab == "Video" || root.jump-tab == "Text") { root.tab = 0; }
         else if (root.jump-tab == "Audio") {
             root.tab = root.is-audio || root.is-sound-layer || !root.selected.has-sound ? 0 : 1;
         }
         else if (root.jump-tab == "Effects") { root.tab = root.tabs.length - 1; }
         // Enhance sits second in the Video tab for a video and a still
         // alike, and Audio effects second in the Audio tab.
-        root.pick-section(root.jump-section == "Enhance" || root.jump-section == "AudioEffects"
-            ? 1 : 0);
+        root.pick-section(root.jump-section == "Animate" ? root.sections.length - 1
+            : root.jump-section == "Enhance" || root.jump-section == "AudioEffects" ? 1 : 0);
     }
     changed jump-token => { root.jump(); }
     init => {

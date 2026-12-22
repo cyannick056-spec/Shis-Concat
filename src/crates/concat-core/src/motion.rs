@@ -48,11 +48,15 @@ pub enum Move {
     Swing,
     /// Squashed flat and wide, springing back to shape.
     Squash,
+    SoftZoom,
+    SnapSettle,
+    WhipTilt,
+    DiagonalGlide,
 }
 
 impl Move {
     /// Every move, in the order the picker lists them.
-    pub const ALL: [Move; 14] = [
+    pub const ALL: [Move; 18] = [
         Move::Fade,
         Move::SlideLeft,
         Move::SlideRight,
@@ -67,6 +71,10 @@ impl Move {
         Move::Flip,
         Move::Swing,
         Move::Squash,
+        Move::SoftZoom,
+        Move::SnapSettle,
+        Move::WhipTilt,
+        Move::DiagonalGlide,
     ];
 
     /// The move's name in documents and the API.
@@ -86,6 +94,10 @@ impl Move {
             Move::Flip => "flip",
             Move::Swing => "swing",
             Move::Squash => "squash",
+            Move::SoftZoom => "shis-soft-zoom",
+            Move::SnapSettle => "shis-snap-settle",
+            Move::WhipTilt => "shis-whip-tilt",
+            Move::DiagonalGlide => "shis-diagonal-glide",
         }
     }
 
@@ -169,6 +181,32 @@ impl Move {
                     pose.stretch_y = 1.0 - gone;
                 }
             }
+            Move::SoftZoom => {
+                let e = gone * gone * (3.0 - 2.0 * gone);
+                pose.scale = 1.0 + 0.16 * e;
+                pose.opacity = 1.0 - e;
+            }
+            Move::SnapSettle => {
+                if s < 0.0 {
+                    let p = 1.0 - gone;
+                    pose.scale = 0.82 + 0.18 * back_out(p);
+                    pose.opacity = (p * 3.0).min(1.0);
+                } else {
+                    pose.scale = 1.0 + 0.13 * gone * gone;
+                    pose.opacity = 1.0 - gone.powi(2);
+                }
+            }
+            Move::WhipTilt => {
+                pose.dx = travel * 0.44;
+                pose.rotation = travel * 8.0;
+                pose.scale = 1.0 + 0.07 * travel.abs();
+                pose.opacity = 1.0 - travel.abs();
+            }
+            Move::DiagonalGlide => {
+                pose.dx = travel * 0.13;
+                pose.dy = -travel * 0.095;
+                pose.opacity = 1.0 - travel.abs();
+            }
         }
         pose
     }
@@ -195,11 +233,15 @@ pub enum Cycle {
     Flicker,
     /// Fades a little and back, slowly.
     Breathe,
+    GentleZoom,
+    OrbitDrift,
+    BeatBounce,
+    SteadyCam,
 }
 
 impl Cycle {
     /// Every loop, in the order the picker lists them.
-    pub const ALL: [Cycle; 9] = [
+    pub const ALL: [Cycle; 13] = [
         Cycle::Pulse,
         Cycle::Heartbeat,
         Cycle::Float,
@@ -209,6 +251,10 @@ impl Cycle {
         Cycle::Spin,
         Cycle::Flicker,
         Cycle::Breathe,
+        Cycle::GentleZoom,
+        Cycle::OrbitDrift,
+        Cycle::BeatBounce,
+        Cycle::SteadyCam,
     ];
 
     /// The loop's name in documents and the API.
@@ -223,6 +269,10 @@ impl Cycle {
             Cycle::Spin => "spin",
             Cycle::Flicker => "flicker",
             Cycle::Breathe => "breathe",
+            Cycle::GentleZoom => "shis-gentle-zoom",
+            Cycle::OrbitDrift => "shis-orbit-drift",
+            Cycle::BeatBounce => "shis-beat-bounce",
+            Cycle::SteadyCam => "shis-steady-cam",
         }
     }
 
@@ -270,6 +320,26 @@ impl Cycle {
             }
             Cycle::Breathe => {
                 pose.opacity = (1.0 - 0.35 * a * (0.5 - 0.5 * turn.cos())).clamp(0.0, 1.0);
+            }
+            Cycle::GentleZoom => {
+                pose.scale = 1.0 + 0.035 * a * (1.0 - turn.cos()) / 2.0;
+            }
+            Cycle::OrbitDrift => {
+                pose.dx = 0.012 * a * turn.sin();
+                pose.dy = 0.008 * a * (turn.cos() - 1.0);
+                pose.rotation = 0.7 * a * turn.sin();
+            }
+            Cycle::BeatBounce => {
+                // Periodic attack and release with no discontinuity at a lap.
+                let tick = (0.5 - 0.5 * turn.cos()).powi(5);
+                pose.scale = 1.0 + 0.055 * a * tick;
+                pose.dy = -0.014 * a * tick;
+            }
+            Cycle::SteadyCam => {
+                pose.scale = 1.0 + 0.018 * a;
+                pose.dx = a * (0.005 * turn.sin() + 0.0025 * (turn * 3.0).sin());
+                pose.dy = a * (0.006 * turn.cos() + 0.002 * (turn * 2.0).sin());
+                pose.rotation = 0.4 * a * (turn * 2.0).sin();
             }
         }
         pose

@@ -2286,6 +2286,9 @@ impl Studio {
                 self.framing_clipboard.is_some() && !locked));
             rows.push(rule());
         }
+        if kind.is_visual() || kind == Kind::Audio {
+            rows.push(action("shis-attributes", "Atributos y presets…".into(), Glyph::Sliders, "", true));
+        }
         // Shis: one reference caption positions the rest of its caption lane,
         // or all caption lanes in the current timeline, without restyling them.
         if doc_view::title(clip).is_some()
@@ -2573,6 +2576,7 @@ impl Studio {
                     row("shis-ui-back", "‹ Volver a Ver".into(), Glyph::None, "", true),
                     rule(),
                     heading("PERSONALIZAR INTERFAZ"),
+                    row("shis-ui-toolbar", "Editar barra de herramientas".into(), Glyph::Settings, "", true),
                     row("shis-ui-size", "Tamaño de iconos, botones y texto ›".into(), Glyph::None, "", true),
                     row("shis-ui-panels", "Paneles visibles ›".into(), Glyph::None, "", true),
                     row("shis-ui-layouts", "Diseños de trabajo ›".into(), Glyph::None, "", true),
@@ -2731,6 +2735,8 @@ impl Studio {
                 },
             ],
             1 => vec![
+                row("shis-attributes-open", "Atributos y presets…".into(), Glyph::Sliders, "", self.session.is_some()),
+                rule(),
                 row(
                     "undo",
                     t("studio.undo"),

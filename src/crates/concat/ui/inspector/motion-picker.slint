@@ -4,7 +4,7 @@
 // The moves as a wall of cards: each a little picture making its move,
 // played from the engine's own poses (concat_core::motion) so the card
 // shows exactly what the clip will do. A card plays while the pointer is
-// on it or while it is the one picked, and otherwise holds a frame from
+// on it, and otherwise holds a frame from
 // the middle of its move.
 
 import { Theme } from "../theme/theme.slint";
@@ -47,7 +47,7 @@ component MotionCard inherits Rectangle {
     callback clicked();
 
     property <int> frame;
-    property <bool> playing: !root.none && (touch.has-hover || root.selected)
+    property <bool> playing: !root.none && touch.has-hover
         && root.tile.frames.length > 0;
     property <MotionPose> pose: root.playing ? root.tile.frames[root.frame] : root.tile.still;
 

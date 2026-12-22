@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Jareer Abdullah and Concat contributors
 
+import { Glyph } from "icons.slint";
 import { EffectData } from "demo/effects-panel.slint";
 import {
     AppliedEntryData, AppliedParamData, CatalogueEntryData, ChainChoiceData, ColourKnobData,
@@ -38,7 +39,29 @@ import {
 // A global has no such arithmetic. Rust binds it once, any number of instances
 // read it, and a seat is then only a box with a name in it — see Seat, which
 // is the whole of what forwarding is left.
+export struct ShisToolData {
+    id: string,
+    label: string,
+    description: string,
+    glyph: Glyph,
+    demo: int,
+}
 export global Editor {
+    in-out property <bool> shis-toolbar-custom;
+    in-out property <bool> shis-toolbar-open;
+    in-out property <int> shis-toolbar-size: 16;
+    in-out property <int> shis-toolbar-draft-size: 16;
+    in-out property <[ShisToolData]> shis-toolbar;
+    in-out property <[ShisToolData]> shis-toolbar-draft;
+    in-out property <[ShisToolData]> shis-tool-catalogue;
+    callback shis-toolbar-edit(operation: string, value: string, position: int);
+    callback shis-tool-action(id: string);
+    in-out property <bool> shis-attributes-open;
+    in-out property <bool> shis-attributes-copied;
+    in-out property <[string]> shis-attribute-presets;
+    callback shis-attribute-action(operation: string, name: string,
+        transform: bool, crop: bool, effects: bool, motion: bool, sound: bool);
+
     // ── the layout ───────────────────────────────────────────────────────
     //
     // The arrangement is a tree and it lives in Rust; see dock.slint. These

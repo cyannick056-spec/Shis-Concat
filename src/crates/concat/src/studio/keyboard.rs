@@ -165,6 +165,11 @@ impl Studio {
         else {
             return;
         };
+        if action == "shis-attributes" {
+            if !self.selection.iter().any(|held| held == id) { self.selection = vec![id.to_owned()]; }
+            self.shis_extra_tool("attributes");
+            return;
+        }
         if action=="shis-toggle-clip-lock" {self.shis_toggle_clip_lock(id);return;}
         if self.shis_locked_clips.contains(id) && !matches!(action,"copy"|"shis-copy-framing"|"shis-track-cancel") {
             self.notify(&t("studio.shisClipLockProtected"),true);return;

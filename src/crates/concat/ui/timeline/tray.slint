@@ -8,6 +8,7 @@ import { IconButton } from "../primitives/panel.slint";
 import { LevelMeter } from "../primitives/level-meter.slint";
 import { TimelineTool } from "model.slint";
 import { Editor } from "../editor.slint";
+import { ScrollView } from "std-widgets.slint";
 
 // The timeline's tool tray.
 //
@@ -301,6 +302,9 @@ export component TimelineTray inherits Rectangle {
         else if (id == "zoom-out") { root.zoom(1.4); }
         else if (id == "zoom-in") { root.zoom(1 / 1.4); }
         else if (id == "meters") { root.meters-shown-changed(!root.meters-shown); }
+        else if (id == "add-track-top") { root.add-track(false); }
+        else if (id == "add-track-bottom") { root.add-track(true); }
+        else { Editor.shis-tool-action(id); }
     }
 
     height: 40px;
@@ -314,7 +318,55 @@ export component TimelineTray inherits Rectangle {
         background: Theme.line;
     }
 
-    HorizontalLayout {
+    if Editor.shis-toolbar-custom: custom-bar := Rectangle {
+        width: parent.width; height: parent.height;
+        property <length> cell: (Editor.shis-toolbar-size + 12) * 1px;
+        custom-scroll := ScrollView {
+            x: 4px; y: 0px; width: parent.width - 38px; height: parent.height;
+            viewport-width: Math.max(self.width, Editor.shis-toolbar.length * custom-bar.cell);
+            viewport-height: 32px;
+            for item[i] in Editor.shis-toolbar: Rectangle {
+                x: i * custom-bar.cell; y: 0px;
+                width: custom-bar.cell; height: 32px;
+                if item.id == "separator": Rectangle {
+                    x: (parent.width - 1px) / 2; y: 7px; width: 1px; height: 18px;
+                    background: Theme.line;
+                }
+                if item.id == "add-track": AddMenu {
+                    x: (parent.width - self.width) / 2; y: 3px;
+                    add-track(bottom) => { root.add-track(bottom); }
+                }
+                if item.id != "separator" && item.id != "add-track": TrayButton {
+                    x: (parent.width - self.width) / 2; y: 3px;
+                    width: parent.width; height: 26px;
+                    glyph: item.id == "voiceover" && root.recording ? Glyph.stop : item.glyph;
+                    label: item.id == "merge" && root.merge-blocked-because != "" ? root.merge-blocked-because : item.label;
+                    icon-size: Editor.shis-toolbar-size * 1px;
+                    enabled: item.id == "undo" ? root.can-undo : item.id == "redo" ? root.can-redo
+                        : item.id == "merge" ? root.merge-blocked-because == ""
+                        : item.id == "delete" ? root.selected-count > 0 || root.transition-selected : true;
+                    checked: item.id == "razor" ? root.tool == TimelineTool.split
+                        : item.id == "pan" ? root.pan-mode : item.id == "trim-follow" ? root.trim-follow
+                        : item.id == "snap" ? root.snap : item.id == "playhead-snap" ? root.playhead-snap
+                        : item.id == "magnetic" ? root.magnetic : item.id == "linkage" ? root.linkage
+                        : item.id == "axis" ? root.preview-axis
+                        : item.id == "captions" ? Editor.captions-open
+                        : item.id == "speak" ? Editor.speech-open
+                        : item.id == "voiceover" ? root.recording || Editor.voiceover-open
+                        : item.id == "meters" ? root.meters-shown : false;
+                    danger: item.id == "delete";
+                    clicked => { root.more-x = Math.max(0px, Math.min(root.width - 26px, self.absolute-position.x - root.absolute-position.x)); root.press(item.id); }
+                }
+            }
+        }
+        TrayButton {
+            x: parent.width - 33px; y: 6px;
+            glyph: Glyph.settings; label: "Editar barra de herramientas";
+            clicked => { Editor.shis-toolbar-edit("open", "", 0); }
+        }
+    }
+    
+    if !Editor.shis-toolbar-custom: HorizontalLayout {
         padding-left: 8px;
         padding-right: 8px;
         padding-top: 7px;

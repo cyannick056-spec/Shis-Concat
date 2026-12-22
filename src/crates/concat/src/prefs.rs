@@ -55,7 +55,7 @@ const RETIRED: [&str; 1] = ["softwareGpu"];
 /// voiceover panel's, the server's, each rebound shortcut - which a save
 /// merges entry by entry. Every other value goes whole, the layout above
 /// all: half of one window's docks and half of another's is neither.
-const BY_ENTRY: [&str; 5] = ["voiceover", "server", "keybinds", "shisManualLaneHeights", "shisWorkspaces"];
+const BY_ENTRY: [&str; 6] = ["voiceover", "server", "keybinds", "shisManualLaneHeights", "shisWorkspaces", "shisAttributePresets"];
 
 /// The interface scales Settings > Appearance offers, smallest first, as
 /// percents of the display's own scale. Nothing on the list - and no value
@@ -318,6 +318,40 @@ impl PlayheadStep {
     }
 }
 
+/// Shis portable editing look: no media paths, source ids or timeline positions.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ShisAttributePreset {
+    pub transform: [f64; 7],
+    pub flips: [bool; 2],
+    pub crop: Option<[f64; 4]>,
+    pub blur: Option<f64>,
+    pub effects: Vec<ShisEffectPreset>,
+    pub filters: Vec<ShisEffectPreset>,
+    pub enter: Option<(String, f64)>,
+    pub exit: Option<(String, f64)>,
+    pub repeat: Option<(String, f64, f64)>,
+    pub volume: f64,
+    pub fades: [f64; 2],
+    pub muted: bool,
+    pub visual: bool,
+    pub sound: bool,
+    pub use_transform: bool,
+    pub use_crop: bool,
+    pub use_effects: bool,
+    pub use_motion: bool,
+    pub use_sound: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ShisEffectPreset {
+    pub id: String,
+    pub package: String,
+    pub enabled: bool,
+    pub params: BTreeMap<String, f64>,
+}
+
 /// Remembered preferences.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -335,6 +369,9 @@ pub struct Preferences {
     pub shis_flexible_panels: bool,
     /// User-saved wide and compact workspace pairs.
     pub shis_workspaces: BTreeMap<String, SavedLayout>,
+    pub shis_toolbar: Option<Vec<String>>,
+    pub shis_toolbar_icon_size: u8,
+    pub shis_attribute_presets: BTreeMap<String, ShisAttributePreset>,
     /// The dark theme. `None` is the app's default, which is dark.
     pub dark: Option<bool>,
     /// The parent folder of the last project created successfully.

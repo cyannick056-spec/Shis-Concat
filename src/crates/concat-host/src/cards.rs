@@ -383,6 +383,43 @@ impl Painter {
     }
 }
 
+/// Render a short, real preview on demand at thumbnail resolution. This
+/// deliberately does not change the monitor's render path or launch a CPU
+/// renderer on machines without a hardware adapter.
+pub fn hover_preview(dir: &Path, id: &str) -> Vec<Vec<u8>> {
+    let result = (|| -> Result<Vec<Vec<u8>>, String> {
+        let catalogue = Catalogue::builtin();
+        let package = catalogue.get(id).ok_or("missing package")?;
+        let mut card = Card::of(catalogue, package, dir).ok_or("no picture shader")?;
+        if WgpuCompositor::rungs().iter().all(|rung| rung.software) { return Err("software renderer only".to_owned()); }
+        let compositor = WgpuCompositor::new().ok_or("no hardware renderer")?;
+        if compositor.on_software_adapter() { return Err("software renderer".to_owned()); }
+        let still = still_in(dir)?;
+        let mut painter = Painter::new(compositor, &still, 160, 160)?;
+        let mut frames = Vec::with_capacity(24);
+        for i in 0..24 {
+            card.moment = if matches!(&card.drawing, Drawing::Cut(_)) {
+                f64::from(i) / 23.0
+            } else {
+                f64::from(i) / 12.0
+            };
+            let frame = painter.frame(&card)?;
+            frames.push(concat_media::jpeg(&frame, QUALITY).map_err(|e| e.to_string())?);
+        }
+        // A static look is better demonstrated by before/after than by
+        // playing identical frames. The actual rendered "after" is retained.
+        if frames.windows(2).all(|pair| pair[0] == pair[1]) && matches!(&card.drawing, Drawing::Picture { .. }) {
+            let before = concat_media::jpeg(&painter.still, QUALITY).map_err(|e| e.to_string())?;
+            for frame in frames.iter_mut().take(8) { *frame = before.clone(); }
+        }
+        Ok(frames)
+    })();
+    result.unwrap_or_else(|error| {
+        log::debug!("cards: hover preview {id}: {error}");
+        Vec::new()
+    })
+}
+
 /// The still a transition cuts to: mirrored, and every hue turned half way
 /// round, so the two pictures of a cut can be told apart anywhere on it.
 fn turned(still: &Frame) -> Frame {
