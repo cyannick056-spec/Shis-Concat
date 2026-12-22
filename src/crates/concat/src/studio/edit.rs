@@ -667,12 +667,15 @@ impl Studio {
         }
         Asked::log(format_args!("edit: {word}"));
         self.after_change();
-        // Reveal the actual affected item, even when its edit was invoked
-        // while the cursor stood on another clip. Keep the original frame
-        // when it belongs to the restored item.
+        // Undo and redo use exactly the same reveal path. The restored
+        // selection is a stronger hint than wherever the playhead happened
+        // to stand, particularly for a move or an edit in another track.
+        let hint = change.focus_time
+            .filter(|time| time.is_finite())
+            .unwrap_or(f64::from(self.playhead));
+        let mut target = None;
         if let Some(changes) = change.changes.as_ref() {
             let lanes = doc_view::lanes(self.committed());
-            let hint = change.focus_time.unwrap_or(f64::from(self.playhead));
             let mut candidates: Vec<(ItemId, &Item, bool)> = changes.items.added.iter()
                 .map(|(id, item)| (*id, item.as_ref(), true)).collect();
             candidates.extend(changes.items.replaced.iter().map(|entry| (entry.id, entry.new.as_ref(), true)));
@@ -684,33 +687,43 @@ impl Studio {
                 if hint >= start && hint < end { 0.0 }
                 else { (hint - start).abs().min((hint - end).abs()) }
             };
-            let best = candidates.into_iter().min_by(|(a_id, a, a_live), (b_id, b, b_live)| {
-                distance(a).total_cmp(&distance(b))
+            // Prefer a changed clip that the history step restored to the
+            // selection. If it removed clips without adding any, show the
+            // deletion itself instead of a neighbour moved by magnetic edit.
+            let prefer_removed = changes.items.added.is_empty() && !changes.items.removed.is_empty();
+            let priority = |id: ItemId, live: bool| {
+                if live && self.selection.contains(&id.to_string()) { 0 }
+                else if prefer_removed && !live { 1 }
+                else { 2 }
+            };
+            target = candidates.into_iter().min_by(|(a_id, a, a_live), (b_id, b, b_live)| {
+                priority(*a_id, *a_live).cmp(&priority(*b_id, *b_live))
+                    .then_with(|| distance(a).total_cmp(&distance(b)))
                     .then_with(|| b_live.cmp(a_live))
-                    .then_with(|| self.selection.contains(&b_id.to_string()).cmp(&self.selection.contains(&a_id.to_string())))
+                    .then_with(|| doc_view::start_s(a).total_cmp(&doc_view::start_s(b)))
             }).map(|(id, clip, lives)| {
                 let start = doc_view::start_s(clip);
                 let end = doc_view::end_s(clip);
                 (id.to_string(), clip.lane, if hint >= start && hint < end { hint } else { start }, lives)
             });
-            if let Some((id, lane, time, lives)) = best {
-                if lives && !self.selection.contains(&id) {
-                    self.selection = vec![id];
-                    self.transition_selected = None;
-                }
-                self.pause();
-                self.end_hover();
-                self.seek(time as f32);
-                let screen = self.lanes.width * self.lanes.seconds_per_pixel;
-                self.lanes.scroll_left = (self.playhead - screen * 0.35).max(0.0);
-                self.shis_history_reveal = (self.shis_history_reveal.0.wrapping_add(1), self.row_of_lane(lane));
-            } else if let Some(time) = change.focus_time {
-                self.pause();
-                self.end_hover();
-                self.seek(time as f32);
-                self.lanes.scroll_left = (self.playhead - self.lanes.width * self.lanes.seconds_per_pixel * 0.35).max(0.0);
-            }
         }
+        // Non-clip actions (for instance a timeline setting) still reveal
+        // the recorded edit instant, even when no item was added or removed.
+        let (time, row) = if let Some((id, lane, time, lives)) = target {
+            if lives && !self.selection.contains(&id) {
+                self.selection = vec![id];
+                self.transition_selected = None;
+            }
+            (time, self.row_of_lane(lane))
+        } else {
+            (hint, -1)
+        };
+        self.pause();
+        self.end_hover();
+        self.seek(time as f32);
+        let screen = self.lanes.width * self.lanes.seconds_per_pixel;
+        self.lanes.scroll_left = (self.playhead - screen * 0.35).max(0.0);
+        self.shis_history_reveal = (self.shis_history_reveal.0.wrapping_add(1), row);
     }
 
     /// Starts a gesture's preview: the echo is a copy of the document the

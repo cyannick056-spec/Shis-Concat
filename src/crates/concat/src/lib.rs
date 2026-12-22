@@ -2190,7 +2190,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                 // apart — the same door on_shortcut keeps open.
                 "save" | "undo" | "redo" | "import" | "export" | "settings" | "zoom-in"
                 | "zoom-out" | "start" | "end" | "prev-edit" | "next-edit" | "snap" | "pan"
-                | "preview-axis" | "preview-full" | "delete" => {
+                | "preview-axis" | "preview-full" | "delete" | "merge" => {
                     let _asked = studio::Asked::by("shortcut");
                     app.invoke_app_menu_selected(SharedString::from(action));
                 }
@@ -2824,6 +2824,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                             state.seek(at);
                         }
                         "delete" => state.delete_selected(),
+                        "merge" => state.merge(),
                         // The selected clips, as the tray's button splits, or
                         // everything under the playhead when none is.
                         "split" => {

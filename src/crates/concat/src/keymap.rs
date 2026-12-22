@@ -94,6 +94,10 @@ pub const ACTIONS: &[Action] = &[
         defaults: &["ctrl+b"],
     },
     Action {
+        id: "merge",
+        defaults: &["ctrl+j"],
+    },
+    Action {
         id: "delete",
         defaults: &["delete", "backspace"],
     },
@@ -219,6 +223,7 @@ pub fn name(id: &str) -> String {
         "paste" => i18n::t("studio.paste"),
         "duplicate" => i18n::t("studio.duplicate"),
         "split" => i18n::t("studio.splitAtPlayhead"),
+        "merge" => i18n::t("studio.mergeSelected"),
         "delete" => i18n::t("common.delete"),
         "ripple-delete" => i18n::t("shortcuts.rippleDelete"),
         "freeze" => i18n::t("timelinePane.freeze"),

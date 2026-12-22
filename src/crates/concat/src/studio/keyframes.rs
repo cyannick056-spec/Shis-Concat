@@ -2238,7 +2238,7 @@ impl Studio {
                 "merge",
                 self.merge_label(),
                 Glyph::Merge,
-                "",
+                &keymap::label(&self.prefs, "merge"),
                 self.merge_blocked().is_none(),
             ),
             action(
@@ -2685,6 +2685,13 @@ impl Studio {
                     Glyph::Razor,
                     &keymap::label(&self.prefs, "split"),
                     straddled,
+                ),
+                row(
+                    "merge",
+                    self.merge_label(),
+                    Glyph::Merge,
+                    &keymap::label(&self.prefs, "merge"),
+                    self.merge_blocked().is_none(),
                 ),
                 MenuItemData {
                     id: "delete".into(),

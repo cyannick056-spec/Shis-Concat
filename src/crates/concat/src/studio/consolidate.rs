@@ -47,6 +47,9 @@ impl Studio {
         }) {
             return Some(t("studio.mergeTrackLocked"));
         }
+        if self.selection.iter().any(|id| self.shis_locked_clips.contains(id)) {
+            return Some(t("studio.shisClipLockProtected"));
+        }
         Consolidation::new(self.doc(), &self.selected_ids())
             .err()
             .map(|error| error.to_string())
@@ -120,6 +123,7 @@ impl Studio {
             .filter_map(|id| Some((self.clip(id)?.start, id.clone())))
             .min()
             .map(|(_, id)| id);
+        let merge_ids = self.selection.clone();
         let compositor = self.host.monitor.off_thread();
         self.merge_job = Some(MergeJob {
             cancel: job.cancel_handle(),
@@ -180,6 +184,9 @@ impl Studio {
                     // Locking a lane while rendering must also prevent adoption.
                     if studio.lane_locked(plan.lane()) {
                         return Err(t("studio.mergeTrackLocked"));
+                    }
+                    if merge_ids.iter().any(|id| studio.shis_locked_clips.contains(id)) {
+                        return Err(t("studio.shisClipLockProtected"));
                     }
                     let before = studio.revision;
                     studio.apply(command);
