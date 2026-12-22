@@ -1352,6 +1352,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     editor.on_track_sized(on_window!(|state, row: i32, size: TrackSize| {
         state.set_lane_size(row, size);
     }));
+    editor.on_shis_track_resized(on_lanes!(|state, row: i32, height: f32, done: bool| {
+        state.shis_resize_lane(row, height, done);
+    }));
     editor.on_track_removed(on_window!(|state, row: i32| {
         state.ask_remove_track(row);
     }));
@@ -2801,6 +2804,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                         "sort-added" => state.handle(Msg::Media(MediaMsg::SortChanged(0))),
                         "sort-name" => state.handle(Msg::Media(MediaMsg::SortChanged(1))),
                         "sort-kind" => state.handle(Msg::Media(MediaMsg::SortChanged(2))),
+                        view @ ("shis-height-normal" | "shis-height-compact" | "shis-height-ultra" |
+                            "shis-height-manual" | "shis-hide-names" | "shis-hide-waves" |
+                            "shis-small-thumbs" | "shis-reset-heights") => state.shis_timeline_view(view),
                         "zoom-in" => state.handle(Msg::Timeline(TimelineMsg::ZoomIn)),
                         "zoom-out" => state.handle(Msg::Timeline(TimelineMsg::ZoomOut)),
                         "start" => {

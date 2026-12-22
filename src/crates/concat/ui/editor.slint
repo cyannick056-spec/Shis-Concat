@@ -361,6 +361,10 @@ export global Editor {
     in-out property <[TimelineTabData]> timeline-tabs;
     in-out property <int> timeline-current-tab;
     in-out property <[TrackData]> tracks;
+    in-out property <bool> shis-manual-tracks;
+    in-out property <bool> shis-hide-names;
+    in-out property <bool> shis-hide-waves;
+    in-out property <bool> shis-small-thumbs;
     in-out property <[ClipData]> clips;
     in-out property <TimelineTool> tool;
     in-out property <bool> snap;
@@ -569,6 +573,7 @@ export global Editor {
     callback dropped(payload: string, seconds: float, y: length);
     callback track-flag-changed(index: int, visible: bool, muted: bool, locked: bool);
     callback track-sized(index: int, size: TrackSize);
+    callback shis-track-resized(index: int, height: float, done: bool);
     callback track-removed(index: int);
     /// A tab dragged to a new place in the strip. `to` is counted with the
     /// tab already out of its old slot, the way MoveTimeline counts.

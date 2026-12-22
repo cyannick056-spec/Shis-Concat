@@ -137,6 +137,10 @@ export component TimelinePane inherits Rectangle {
 
     // ── the grid ─────────────────────────────────────────────────────────
     in property <[TrackData]> tracks;
+    in property <bool> shis-manual-tracks;
+    in property <bool> shis-hide-names;
+    in property <bool> shis-hide-waves;
+    in property <bool> shis-small-thumbs;
     in property <[ClipData]> clips;
     in property <float> playhead;
     in property <[float]> key-marks;
@@ -176,6 +180,7 @@ export component TimelinePane inherits Rectangle {
     callback dropped(payload: string, seconds: float, y: length);
     callback track-flag-changed(index: int, visible: bool, muted: bool, locked: bool);
     callback track-sized(index: int, size: TrackSize);
+    callback shis-track-resized(index: int, height: float, done: bool);
     callback track-removed(index: int);
 
     /// The corner button: show something else in this pane's seat.
@@ -538,6 +543,7 @@ export component TimelinePane inherits Rectangle {
                 height: parent.height;
 
                 tracks: root.tracks;
+                shis-manual: root.shis-manual-tracks;
                 ruler-height: root.ruler-height;
                 track-scroll: root.at;
                 overflow: root.overflow;
@@ -549,6 +555,7 @@ export component TimelinePane inherits Rectangle {
                     root.track-flag-changed(index, visible, muted, locked);
                 }
                 sized(index, size) => { root.track-sized(index, size); }
+                shis-resized(index, height, done) => { root.shis-track-resized(index, height, done); }
                 removed(index) => { root.track-removed(index); }
             }
 
@@ -573,6 +580,9 @@ export component TimelinePane inherits Rectangle {
                 height: parent.height;
 
                 tracks: root.tracks;
+                shis-hide-names: root.shis-hide-names;
+                shis-hide-waves: root.shis-hide-waves;
+                shis-small-thumbs: root.shis-small-thumbs;
                 clips: root.clips;
                 duration-seconds: root.duration-seconds;
                 key-marks: root.key-marks;

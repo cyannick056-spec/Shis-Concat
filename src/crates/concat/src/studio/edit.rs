@@ -248,7 +248,7 @@ impl Studio {
     /// thing on it, without the lanes having to be typed. An empty one takes
     /// the middle size.
     pub(super) fn lane_height(&self, lane: LaneId) -> f32 {
-        match self.lane_size(&lane.to_string()) {
+        let normal = match self.lane_size(&lane.to_string()) {
             TrackSize::Small => LANE_SMALL,
             TrackSize::Medium => LANE_MEDIUM,
             TrackSize::Large => LANE_LARGE,
@@ -269,7 +269,54 @@ impl Studio {
                     .fold(0.0_f32, f32::max);
                 if tallest > 0.0 { tallest } else { LANE_MEDIUM }
             }
+        };
+        match self.prefs.shis_timeline_density {
+            1 => if normal >= LANE_LARGE { 56.0 } else if normal >= LANE_MEDIUM { 44.0 } else { 36.0 },
+            2 => 32.0,
+            3 => self.shis_lane_key(lane)
+                .and_then(|key| self.prefs.shis_manual_lane_heights.get(&key).copied())
+                .filter(|height| height.is_finite())
+                .map(|height| height.clamp(32.0, 320.0))
+                .unwrap_or(normal),
+            _ => normal,
         }
+    }
+
+    pub(super) fn shis_lane_key(&self, lane: LaneId) -> Option<String> {
+        self.session.as_ref().map(|session| format!("{}|{}", session.path(), lane))
+    }
+
+    /// Only presentation changes. A drag writes settings on release, never the edit.
+    pub fn shis_resize_lane(&mut self, row: i32, height: f32, done: bool) {
+        if self.prefs.shis_timeline_density != 3 || !height.is_finite() {
+            return;
+        }
+        if let Some(key) = self.row_track(row).and_then(|lane| self.shis_lane_key(lane)) {
+            self.prefs.shis_manual_lane_heights.insert(key, height.clamp(32.0, 320.0));
+            if done {
+                self.prefs.save(&self.host.dirs);
+            }
+        }
+    }
+
+    pub fn shis_timeline_view(&mut self, action: &str) {
+        match action {
+            "shis-height-normal" => self.prefs.shis_timeline_density = 0,
+            "shis-height-compact" => self.prefs.shis_timeline_density = 1,
+            "shis-height-ultra" => self.prefs.shis_timeline_density = 2,
+            "shis-height-manual" => self.prefs.shis_timeline_density = 3,
+            "shis-hide-names" => self.prefs.shis_hide_clip_names = !self.prefs.shis_hide_clip_names,
+            "shis-hide-waves" => self.prefs.shis_hide_waveforms = !self.prefs.shis_hide_waveforms,
+            "shis-small-thumbs" => self.prefs.shis_small_thumbnails = !self.prefs.shis_small_thumbnails,
+            "shis-reset-heights" => {
+                if let Some(session) = self.session.as_ref() {
+                    let prefix = format!("{}|", session.path());
+                    self.prefs.shis_manual_lane_heights.retain(|key, _| !key.starts_with(&prefix));
+                }
+            }
+            _ => return,
+        }
+        self.prefs.save(&self.host.dirs);
     }
 
     /// Every lane's height, top-most first.

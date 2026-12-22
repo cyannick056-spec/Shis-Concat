@@ -147,6 +147,9 @@ component Ramps inherits Rectangle {
 
 component Clip inherits Rectangle {
     in property <ClipData> item;
+    in property <bool> shis-hide-names;
+    in property <bool> shis-hide-waves;
+    in property <bool> shis-small-thumbs;
     in property <length> px-per-second;
     in property <length> viewport-width: 1920px;
     in property <TimelineTool> tool;
@@ -197,7 +200,10 @@ component Clip inherits Rectangle {
         || Paint.over-picture(root.item.kind)
         || root.item.kind == ClipKind.sound-layer
         || root.item.kind == ClipKind.shape;
-    property <length> header-h: root.all-strip ? root.height : 17px;
+    property <bool> shis-picture: root.item.kind == ClipKind.video || root.item.kind == ClipKind.image;
+    property <length> header-h: root.all-strip ? root.height
+        : root.shis-picture && (root.shis-hide-names || root.height <= 28px) ? 0px
+        : Math.min(17px, Math.max(12px, root.height / 2));
     /// An all-strip clip wears its kind's mark before its name, the way a
     /// look or a title is told from a sound on the lanes at a glance.
     property <bool> marked: root.all-strip;
@@ -206,7 +212,7 @@ component Clip inherits Rectangle {
     /// tall filter bar wears a rounded square and not a tall pill. A video
     /// header is too short for a square the word fits, so there it keeps
     /// the width it always had and stays a little wider than tall.
-    property <length> chip: Math.min(root.header-h - 5px, 20px);
+    property <length> chip: Math.max(0px, Math.min(root.header-h - 5px, 20px));
     property <length> chip-w: Math.max(root.chip, 14px);
     property <length> body-h: Math.max(0px, root.height - root.header-h);
     /// The sound band at the foot of a video clip: its file's waveform
@@ -217,7 +223,8 @@ component Clip inherits Rectangle {
     /// at all has none, and its frames take the whole body, since a band
     /// there promised a sound that was never in it.
     /// https://github.com/jub0t/Concat/issues/283
-    property <bool> banded: root.item.kind == ClipKind.video && root.item.has-audio;
+    property <bool> banded: root.item.kind == ClipKind.video && root.item.has-audio
+        && !root.shis-hide-waves && root.height > 28px;
     property <length> band-h: root.banded
         ? Math.clamp(root.body-h * 0.34, 8px, 30px)
         : 0px;
@@ -297,7 +304,7 @@ component Clip inherits Rectangle {
         // stretch that is too loud is seen without being heard. The path
         // is at unity and the clip's volume scales its height here, so a
         // volume drag moves the picture without a new path from Rust.
-        if root.item.wave != "" && !root.banded: Wave {
+        if root.item.wave != "" && !root.shis-hide-waves && root.item.kind == ClipKind.audio: Wave {
             x: root.item.wave-from * parent.width;
             y: 0;
             width: root.item.wave-span * parent.width;
@@ -308,7 +315,7 @@ component Clip inherits Rectangle {
         }
 
         // The floor the bars stand on.
-        if root.item.wave != "" && !root.banded: Rectangle {
+        if root.item.wave != "" && !root.shis-hide-waves && root.item.kind == ClipKind.audio: Rectangle {
             x: 0;
             y: parent.height - 1px;
             width: parent.width;
@@ -337,9 +344,11 @@ component Clip inherits Rectangle {
         // is still the picture, and the well it would leave showing is not.
         if root.item.strip.frames > 0 && root.width > 0px: Rectangle {
             x: 0;
-            y: 0;
+            y: ((root.banded ? root.frames-h : parent.height) - self.height) / 2;
             width: parent.width;
-            height: root.banded ? root.frames-h : parent.height;
+            height: root.shis-small-thumbs
+                ? Math.min(26px, root.banded ? root.frames-h : parent.height)
+                : (root.banded ? root.frames-h : parent.height);
             clip: true;
 
             property <length> tile-w: Math.max(4px,
@@ -489,7 +498,7 @@ component Clip inherits Rectangle {
     }
 
     // ── header ───────────────────────────────────────────────────────────
-    Rectangle {
+    if root.header-h > 0px: Rectangle {
         x: 0;
         y: 0;
         width: parent.width;
@@ -702,7 +711,7 @@ component Clip inherits Rectangle {
     // the top is twice, the floor is silence. Dragged, it sets the volume
     // without a trip to the inspector, the way every phone editor's does.
     // Over the clip's own touch area, so the grab is the line's.
-    property <bool> sounded: root.item.kind == ClipKind.audio || root.banded;
+    property <bool> sounded: !root.shis-hide-waves && (root.item.kind == ClipKind.audio || root.banded);
     /// The sound's top and height within the clip.
     property <length> sound-top: root.header-h + (root.banded ? root.frames-h : 0px);
     property <length> sound-h: root.banded ? root.band-h : root.body-h;
@@ -1251,6 +1260,9 @@ component Clip inherits Rectangle {
 
 export component Lanes inherits Rectangle {
     in property <[TrackData]> tracks;
+    in property <bool> shis-hide-names;
+    in property <bool> shis-hide-waves;
+    in property <bool> shis-small-thumbs;
     in property <[ClipData]> clips;
     in property <TimelineTool> tool: TimelineTool.select;
     in property <float> playhead;
@@ -1637,13 +1649,17 @@ export component Lanes inherits Rectangle {
             x: root.at(entry.start);
             // Both from the lane it sits on, so a clip follows its row's
             // height without a second copy of it to keep in step.
-            y: root.row-y(entry.row) + 4px;
+            y: root.row-y(entry.row) + (root.tracks[entry.row].height <= 36px ? 2px : 4px);
             width: Math.max(2px, entry.duration * root.px-per-second);
-            height: Math.max(2px, root.tracks[entry.row].height - 10px);
+            height: Math.max(2px, root.tracks[entry.row].height
+                - (root.tracks[entry.row].height <= 36px ? 4px : 10px));
             visible: self.x + self.width > 0 && self.x < root.width
                 && self.y + self.height > root.ruler-height && self.y < root.height;
 
             item: entry;
+            shis-hide-names: root.shis-hide-names;
+            shis-hide-waves: root.shis-hide-waves;
+            shis-small-thumbs: root.shis-small-thumbs;
             px-per-second: root.px-per-second;
             viewport-width: parent.width;
             tool: root.tool;
@@ -1761,9 +1777,10 @@ export component Lanes inherits Rectangle {
         // would sit there after the pointer had gone.
         if root.drop.active && landing.has-drag: Rectangle {
             x: root.at(root.drop.start);
-            y: root.row-y(root.drop.row) + 4px;
+            y: root.row-y(root.drop.row) + (root.tracks[root.drop.row].height <= 36px ? 2px : 4px);
             width: Math.max(2px, root.drop.duration * root.px-per-second);
-            height: Math.max(2px, root.tracks[root.drop.row].height - 10px);
+            height: Math.max(2px, root.tracks[root.drop.row].height
+                - (root.tracks[root.drop.row].height <= 36px ? 4px : 10px));
             border-radius: Theme.r-sm;
             // Alpha in the paints, not `opacity`: it makes Slint flatten
             // this element into an offscreen layer (as a rounded `clip` did

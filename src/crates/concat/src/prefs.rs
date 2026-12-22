@@ -55,7 +55,7 @@ const RETIRED: [&str; 1] = ["softwareGpu"];
 /// voiceover panel's, the server's, each rebound shortcut - which a save
 /// merges entry by entry. Every other value goes whole, the layout above
 /// all: half of one window's docks and half of another's is neither.
-const BY_ENTRY: [&str; 3] = ["voiceover", "server", "keybinds"];
+const BY_ENTRY: [&str; 4] = ["voiceover", "server", "keybinds", "shisManualLaneHeights"];
 
 /// The interface scales Settings > Appearance offers, smallest first, as
 /// percents of the display's own scale. Nothing on the list - and no value
@@ -322,6 +322,13 @@ impl PlayheadStep {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Preferences {
+    /// Shis timeline appearance (normal, compact, ultra, manual).
+    pub shis_timeline_density: u8,
+    pub shis_hide_clip_names: bool,
+    pub shis_hide_waveforms: bool,
+    pub shis_small_thumbnails: bool,
+    /// Window-only heights, keyed by project and lane ID, not by row number.
+    pub shis_manual_lane_heights: BTreeMap<String, f32>,
     /// The dark theme. `None` is the app's default, which is dark.
     pub dark: Option<bool>,
     /// The parent folder of the last project created successfully.

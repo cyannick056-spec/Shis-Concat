@@ -454,6 +454,10 @@ export component Seat inherits Rectangle {
             tabs: Editor.timeline-tabs;
             current-tab: Editor.timeline-current-tab;
             tracks: Editor.tracks;
+            shis-manual-tracks: Editor.shis-manual-tracks;
+            shis-hide-names: Editor.shis-hide-names;
+            shis-hide-waves: Editor.shis-hide-waves;
+            shis-small-thumbs: Editor.shis-small-thumbs;
             clips: Editor.clips;
             key-marks: Editor.key-marks;
             tool: Editor.tool;
@@ -550,6 +554,7 @@ export component Seat inherits Rectangle {
                 Editor.track-flag-changed(index, visible, muted, locked);
             }
             track-sized(index, size) => { Editor.track-sized(index, size); }
+            shis-track-resized(index, height, done) => { Editor.shis-track-resized(index, height, done); }
             track-removed(index) => { Editor.track-removed(index); }
         }
 

@@ -229,6 +229,10 @@ impl Studio {
     /// event of a scrub, a drag, a trim or a knob.
     pub fn publish_lanes(&self, app: &App, models: &Models) {
         let editor = app.global::<Editor>();
+        editor.set_shis_manual_tracks(self.prefs.shis_timeline_density == 3);
+        editor.set_shis_hide_names(self.prefs.shis_hide_clip_names);
+        editor.set_shis_hide_waves(self.prefs.shis_hide_waveforms);
+        editor.set_shis_small_thumbs(self.prefs.shis_small_thumbnails);
         let beats = self.beats_shown();
         editor.set_beats_shown(beats.shown);
         editor.set_beats_tempo(beats.tempo.into());

@@ -2739,6 +2739,21 @@ impl Studio {
                 },
             ],
             2 => vec![
+                MenuItemData {
+                    label: "LÍNEA DE TIEMPO".into(),
+                    kind: MenuRow::Label,
+                    ..Default::default()
+                },
+                check("shis-height-normal", "Altura normal", self.prefs.shis_timeline_density == 0),
+                check("shis-height-compact", "Altura compacta", self.prefs.shis_timeline_density == 1),
+                check("shis-height-ultra", "Altura ultracompacta", self.prefs.shis_timeline_density == 2),
+                check("shis-height-manual", "Altura manual (arrastrar)", self.prefs.shis_timeline_density == 3),
+                row("shis-reset-heights", "Restablecer alturas manuales".into(), Glyph::None, "", self.session.is_some()),
+                rule(),
+                check("shis-hide-names", "Ocultar nombres de imágenes y videos", self.prefs.shis_hide_clip_names),
+                check("shis-hide-waves", "Ocultar ondas de audio", self.prefs.shis_hide_waveforms),
+                check("shis-small-thumbs", "Miniaturas pequeñas", self.prefs.shis_small_thumbnails),
+                rule(),
                 row(
                     "zoom-in",
                     t("common.zoomIn"),
@@ -2848,6 +2863,13 @@ impl Studio {
 
     pub fn set_lane_size(&mut self, row: i32, size: TrackSize) {
         if let Some(lane) = self.row_track(row) {
+            if self.prefs.shis_timeline_density == 3 {
+                if let Some(key) = self.shis_lane_key(lane) {
+                    if self.prefs.shis_manual_lane_heights.remove(&key).is_some() {
+                        self.prefs.save(&self.host.dirs);
+                    }
+                }
+            }
             self.lanes
                 .lane_view
                 .entry(lane.to_string())

@@ -217,6 +217,8 @@ component MoreMenu inherits Rectangle {
 component Header inherits Rectangle {
     in property <TrackData> track;
     in property <bool> removable;
+    in property <bool> shis-manual;
+    callback shis-resized(height: float, done: bool);
 
     callback flag-changed(visible: bool, muted: bool, locked: bool);
     callback sized(size: TrackSize);
@@ -234,7 +236,7 @@ component Header inherits Rectangle {
         HorizontalLayout {
             padding-left: 8px;
             padding-right: 4px;
-            padding-top: 6px;
+            padding-top: Math.min(6px, Math.max(0px, (root.height - 26px) / 2));
             spacing: 1px;
             // No `alignment: start` here. A start-aligned row gives every
             // child its preferred width and stops stretching altogether — and
@@ -321,12 +323,54 @@ component Header inherits Rectangle {
             }
         }
     }
+
+    // In manual mode the top boundary of each track is a resize grip.
+    // Use window coordinates so moving the row never cancels the mouse delta.
+    if root.shis-manual: Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: 5px;
+        Rectangle {
+            y: 0;
+            height: 2px;
+            width: parent.width;
+            background: (resize.has-hover || resize.pressed) ? Theme.accent : Theme.line;
+        }
+        resize := TouchArea {
+            mouse-cursor: ns-resize;
+            property <length> origin-y;
+            property <float> origin-height;
+            property <float> last-height;
+            property <bool> dragging;
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                    self.origin-y = self.absolute-position.y + self.mouse-y;
+                    self.origin-height = root.height / 1px;
+                    self.last-height = self.origin-height;
+                    self.dragging = true;
+                } else if (self.dragging && (event.kind == PointerEventKind.up
+                    || event.kind == PointerEventKind.cancel)) {
+                    self.dragging = false;
+                    root.shis-resized(self.last-height, true);
+                }
+            }
+            moved => {
+                if (self.dragging) {
+                    self.last-height = Math.clamp(self.origin-height -
+                        (self.absolute-position.y + self.mouse-y - self.origin-y) / 1px, 32, 320);
+                    root.shis-resized(self.last-height, false);
+                }
+            }
+        }
+    }
 }
 
 export component TrackHeaders inherits Rectangle {
     /// Top lane first, so index 0 is the row drawn at the top of the lanes.
     /// Each row carries its own height and where it starts; see TrackData.
     in property <[TrackData]> tracks;
+    in property <bool> shis-manual;
     in property <length> ruler-height: 28px;
     in property <length> track-scroll;
     /// How much taller the stack is than the room it has. Handed down rather
@@ -340,6 +384,7 @@ export component TrackHeaders inherits Rectangle {
 
     callback flag-changed(index: int, visible: bool, muted: bool, locked: bool);
     callback sized(index: int, size: TrackSize);
+    callback shis-resized(index: int, height: float, done: bool);
     callback removed(index: int);
 
     clip: true;
@@ -372,7 +417,9 @@ export component TrackHeaders inherits Rectangle {
             visible: self.y + track.height > root.ruler-height && self.y < root.height;
 
             track: track;
+            shis-manual: root.shis-manual;
             removable: root.tracks.length > 1;
+            shis-resized(height, done) => { root.shis-resized(index, height, done); }
 
             flag-changed(visible, muted, locked) => {
                 root.flag-changed(index, visible, muted, locked);
