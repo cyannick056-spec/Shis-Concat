@@ -1170,6 +1170,8 @@ pub struct Studio {
     pub window_was_full: bool,
     pub open_menu: i32,
     pub menu_bar_token: i32,
+    /// Subpages of the View menu, with a back action rather than a giant list.
+    pub shis_view_page: u8,
     pub menu_target: Option<String>,
     /// The media the bin's menu was opened on, when it was the bin's menu
     /// and not a clip's: the two share one set of rows and one token.
@@ -3057,6 +3059,7 @@ impl Studio {
             window_was_full: false,
             open_menu: -1,
             menu_bar_token: 0,
+            shis_view_page: 0,
             menu_target: None,
             menu_media: None,
             menu_token: 0,

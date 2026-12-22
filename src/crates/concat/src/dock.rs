@@ -424,6 +424,42 @@ pub fn compact_dock() -> Dock {
     }
 }
 
+/// Shis: a full-width editing timeline beneath the library, monitor and inspector.
+pub fn shis_timeline_dock() -> Dock {
+    Dock::Split {
+        columns: false,
+        ratio: 0.42,
+        first: Box::new(Dock::Split {
+            columns: true,
+            ratio: 0.25,
+            first: Dock::leaf(PaneKind::Media),
+            second: Box::new(Dock::Split {
+                columns: true,
+                ratio: 0.67,
+                first: Dock::leaf(PaneKind::Preview),
+                second: Dock::leaf(PaneKind::Inspector),
+            }),
+        }),
+        second: Dock::leaf(PaneKind::Timeline),
+    }
+}
+
+/// Shis: a larger monitor for checking vertical videos, with an inspector
+/// beside it and a shorter timeline below.
+pub fn shis_preview_dock() -> Dock {
+    Dock::Split {
+        columns: false,
+        ratio: 0.70,
+        first: Box::new(Dock::Split {
+            columns: true,
+            ratio: 0.74,
+            first: Dock::leaf(PaneKind::Preview),
+            second: Dock::leaf(PaneKind::Inspector),
+        }),
+        second: Dock::leaf(PaneKind::Timeline),
+    }
+}
+
 pub fn row_top(heights: &[f32], row: i32) -> f32 {
     heights.iter().take(row.max(0) as usize).sum()
 }

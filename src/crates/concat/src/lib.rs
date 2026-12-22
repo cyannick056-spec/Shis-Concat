@@ -1016,6 +1016,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         state.remember_layout_soon();
     }));
     editor.on_dock_dropped(on_dock!(|state, from: i32, onto: i32, side: DockSide| {
+        if state.prefs.shis_layout_locked { return; }
         let (from, onto) = (from.max(0) as usize, onto.max(0) as usize);
         if from == onto {
             return;
@@ -1064,6 +1065,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         state.remember_layout_soon();
     }));
     editor.on_divider_pressed(on_dock!(|state, index: i32| {
+        if state.prefs.shis_layout_locked { return; }
         let index = index.max(0) as usize;
         state.divider_press = match (state.split_ratio(index), state.split_extent(index)) {
             (Some(ratio), Some(extent)) => Some((index, ratio, extent)),
@@ -1071,6 +1073,8 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         };
     }));
     editor.on_divider_dragged(on_dock!(|state, index: i32, delta: f32| {
+        if state.prefs.shis_layout_locked { return; }
+        let flexible = state.prefs.shis_flexible_panels;
         let Some((held, from, extent)) = state.divider_press else {
             return;
         };
@@ -1083,7 +1087,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         let Dock::Split { columns, ratio, .. } = state.dock.at_mut(&path) else {
             return;
         };
-        let wanted = if *columns { SEAT_MIN_W } else { SEAT_MIN_H };
+        let wanted = if flexible {
+            if *columns { 144.0 } else { 88.0 }
+        } else if *columns { SEAT_MIN_W } else { SEAT_MIN_H };
         let floor = if wanted * 2.0 <= extent {
             wanted
         } else {
@@ -2731,6 +2737,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
 
     // ── the title-bar menus ──
     app.on_menu_opened(on_window!(|state, index: i32| {
+        state.shis_view_page = 0;
         state.open_menu = index;
         state.menu_bar_token += 1;
     }));
@@ -2738,6 +2745,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         move |action| {
             log::debug!("menu: {action}");
             Shell::with(|shell, app| {
+                let mut scale_change = None;
                 {
                     // The edits a row makes say they were asked from the
                     // menu, unless a shortcut came in through here first.
@@ -2745,6 +2753,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                     let mut state = shell.studio.borrow_mut();
                     state.open_menu = -1;
                     match action.as_str() {
+                        ui_action if ui_action.starts_with("shis-ui-") => {
+                            scale_change = shis_workspace_action(&mut state, ui_action);
+                        }
                         "add-selected" => state.handle(Msg::Media(MediaMsg::AddSelectedAtPlayhead)),
                         // The launch screen's own verb, from the menu bar:
                         // the picker, the check and the notice are all one
@@ -2834,6 +2845,11 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                         "save" => state.save(true),
                         _ => {}
                     }
+                }
+                // The native window may synchronously resize all the panes.
+                // Apply the scale only once the Studio borrow above is gone.
+                if let Some(index) = scale_change {
+                    app.invoke_settings_scale_changed(index);
                 }
                 if action == "close-window" {
                     closing("by Close Window");
@@ -3289,6 +3305,142 @@ pub(crate) fn add_pane(state: &mut Studio, kind: PaneKind) {
         return;
     };
     state.dock.split_leaf(&path, kind, side);
+}
+
+/// Shows a subpage at the same View-menu anchor. ContextMenu's own row
+/// callback runs after the old popup has closed.
+fn shis_view_page(state: &mut Studio, page: u8) {
+    state.shis_view_page = page;
+    state.open_menu = 2;
+    state.menu_bar_token = state.menu_bar_token.wrapping_add(1);
+}
+
+/// Restores both docks, while keeping the dock appropriate to this window
+/// active. Neither the edit nor the preview/export frame are changed.
+fn shis_set_workspace(state: &mut Studio, wide: Dock, compact: Dock) {
+    let (current, aside) = if state.compact { (compact, wide) } else { (wide, compact) };
+    state.dock = current;
+    state.dock_aside = aside;
+    state.divider_press = None;
+    state.speech_from_dock();
+    state.remember_layout_soon();
+}
+
+/// Returns an optional interface-scale row, applied outside the studio borrow.
+fn shis_workspace_action(state: &mut Studio, action: &str) -> Option<i32> {
+    match action {
+        "shis-ui-open" | "shis-ui-home" => shis_view_page(state, 1),
+        "shis-ui-back" => shis_view_page(state, 0),
+        "shis-ui-size" => shis_view_page(state, 2),
+        "shis-ui-layouts" => shis_view_page(state, 3),
+        "shis-ui-panels" => shis_view_page(state, 4),
+        "shis-ui-guides" => {
+            state.prefs.shis_layout_guides = !state.prefs.shis_layout_guides;
+            state.prefs.save(&state.host.dirs);
+            if state.prefs.shis_layout_guides {
+                state.notify("Arrastra los bordes para ajustar tamaños, o los encabezados para mover paneles.", false);
+            }
+            shis_view_page(state, 1);
+        }
+        "shis-ui-flexible" => {
+            state.prefs.shis_flexible_panels = !state.prefs.shis_flexible_panels;
+            state.prefs.save(&state.host.dirs);
+            shis_view_page(state, 1);
+        }
+        "shis-ui-lock" => {
+            state.prefs.shis_layout_locked = !state.prefs.shis_layout_locked;
+            state.divider_press = None;
+            state.prefs.save(&state.host.dirs);
+            shis_view_page(state, 1);
+        }
+        "shis-ui-original" => {
+            shis_set_workspace(state, dock::default_dock(), dock::compact_dock());
+        }
+        "shis-ui-timeline" => {
+            let narrow = Dock::Split {
+                columns: false, ratio: 0.34,
+                first: Dock::leaf(PaneKind::Preview), second: Dock::leaf(PaneKind::Timeline),
+            };
+            shis_set_workspace(state, dock::shis_timeline_dock(), narrow);
+        }
+        "shis-ui-preview" => {
+            let narrow = Dock::Split {
+                columns: false, ratio: 0.70,
+                first: Dock::leaf(PaneKind::Preview), second: Dock::leaf(PaneKind::Timeline),
+            };
+            shis_set_workspace(state, dock::shis_preview_dock(), narrow);
+        }
+        "shis-ui-minimal" => {
+            shis_set_workspace(state, dock::compact_dock(), dock::compact_dock());
+        }
+        "shis-ui-save-1" | "shis-ui-save-2" => {
+            let slot = action.strip_prefix("shis-ui-save-").unwrap_or("1");
+            let (wide, compact) = if state.compact {
+                (&state.dock_aside, &state.dock)
+            } else {
+                (&state.dock, &state.dock_aside)
+            };
+            let layout = prefs::SavedLayout {
+                wide: Some(wide.to_saved()),
+                compact: Some(compact.to_saved()),
+                ..prefs::SavedLayout::default()
+            };
+            state.prefs.shis_workspaces.insert(slot.to_owned(), layout);
+            state.prefs.save(&state.host.dirs);
+            state.notify(&format!("Diseño {slot} guardado."), false);
+            shis_view_page(state, 3);
+        }
+        "shis-ui-load-1" | "shis-ui-load-2" => {
+            let slot = action.strip_prefix("shis-ui-load-").unwrap_or("1");
+            let taken = state.prefs.shis_workspaces.get(slot).and_then(|layout| {
+                Some((Dock::from_saved(layout.wide.as_ref()?)?,
+                      Dock::from_saved(layout.compact.as_ref()?)?))
+            });
+            if let Some((wide, compact)) = taken {
+                shis_set_workspace(state, wide, compact);
+                state.notify(&format!("Diseño {slot} cargado."), false);
+            } else {
+                state.notify("No se encontró un diseño válido en ese espacio.", true);
+                shis_view_page(state, 3);
+            }
+        }
+        "shis-ui-scale-system" => return Some(0),
+        scale if scale.starts_with("shis-ui-scale-") => {
+            let percent = scale.strip_prefix("shis-ui-scale-")?.parse::<u32>().ok()?;
+            let row = prefs::UI_SCALES.iter().position(|&value| value == percent)?;
+            return Some((row + 1) as i32);
+        }
+        panel if panel.starts_with("shis-ui-panel-") => {
+            let kind = match panel {
+                "shis-ui-panel-media" => PaneKind::Media,
+                "shis-ui-panel-preview" => PaneKind::Preview,
+                "shis-ui-panel-inspector" => PaneKind::Inspector,
+                "shis-ui-panel-timeline" => PaneKind::Timeline,
+                "shis-ui-panel-keyframes" => PaneKind::Keyframes,
+                "shis-ui-panel-speech" => PaneKind::Speech,
+                _ => return None,
+            };
+            if state.dock.contains(kind) {
+                // Never leave an empty workspace. The page stays available
+                // to put any hidden panel back.
+                while let Some(path) = state.dock.path_of(kind) {
+                    if path.is_empty() {
+                        state.notify("Deja al menos un panel visible.", true);
+                        break;
+                    }
+                    state.dock.remove_leaf(&path);
+                }
+            } else {
+                add_pane(state, kind);
+            }
+            state.speech_from_dock();
+            state.divider_press = None;
+            state.remember_layout_soon();
+            shis_view_page(state, 4);
+        }
+        _ => {}
+    }
+    None
 }
 
 /// How long a quit waits for an export it cancelled to stop.

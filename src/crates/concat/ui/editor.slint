@@ -46,6 +46,8 @@ export global Editor {
     // it draws out of them.
     in-out property <[SeatBox]> seats;
     in-out property <[DockDivider]> dividers;
+    in-out property <bool> shis-layout-guides;
+    in-out property <bool> shis-layout-locked;
 
     /// The workspace's own box, on the way *up*. Rust lays out in pixels
     /// because the minimum a pane may be squeezed to is a number of pixels,

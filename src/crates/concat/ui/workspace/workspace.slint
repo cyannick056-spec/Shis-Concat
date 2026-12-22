@@ -59,7 +59,17 @@ export component Workspace inherits Rectangle {
         width: divider.width;
         height: divider.height;
 
-        if divider.columns: ColSplitter {
+        // Guide lines sit underneath the normal grips; they never consume
+        // a mouse event or change the actual workspace geometry.
+        if Editor.shis-layout-guides: Rectangle {
+            x: divider.columns ? (parent.width - self.width) / 2 : 0px;
+            y: divider.columns ? 0px : (parent.height - self.height) / 2;
+            width: divider.columns ? 2px : parent.width;
+            height: divider.columns ? parent.height : 2px;
+            background: Editor.shis-layout-locked ? Theme.line-strong : Theme.accent.with-alpha(0.5);
+        }
+
+        if divider.columns && !Editor.shis-layout-locked: ColSplitter {
             width: parent.width;
             height: parent.height;
 
@@ -67,7 +77,7 @@ export component Workspace inherits Rectangle {
             moved(delta) => { Editor.divider-dragged(divider.index, delta); }
         }
 
-        if !divider.columns: RowSplitter {
+        if !divider.columns && !Editor.shis-layout-locked: RowSplitter {
             width: parent.width;
             height: parent.height;
 

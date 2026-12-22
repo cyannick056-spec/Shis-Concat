@@ -96,7 +96,10 @@ impl Studio {
         });
     }
 
-    pub fn publish_dock(&self, _app: &App, models: &Models) {
+    pub fn publish_dock(&self, app: &App, models: &Models) {
+        let editor = app.global::<Editor>();
+        editor.set_shis_layout_guides(self.prefs.shis_layout_guides);
+        editor.set_shis_layout_locked(self.prefs.shis_layout_locked);
         let out = self.dock_layout();
         sync(&models.seats, out.seats);
         sync(&models.dividers, out.dividers);

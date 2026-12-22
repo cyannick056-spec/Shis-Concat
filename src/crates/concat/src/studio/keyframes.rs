@@ -2559,6 +2559,64 @@ impl Studio {
             checkable: true,
             checked: on,
         };
+        // View's customization pages replace the current popup rather than
+        // overflowing the window with every workspace command at once.
+        if self.open_menu == 2 && self.shis_view_page != 0 {
+            let back = || row("shis-ui-home", "‹ Personalizar interfaz".into(), Glyph::None, "", true);
+            let heading = |label: &str| MenuItemData {
+                label: label.into(),
+                kind: MenuRow::Label,
+                ..Default::default()
+            };
+            return match self.shis_view_page {
+                1 => vec![
+                    row("shis-ui-back", "‹ Volver a Ver".into(), Glyph::None, "", true),
+                    rule(),
+                    heading("PERSONALIZAR INTERFAZ"),
+                    row("shis-ui-size", "Tamaño de iconos, botones y texto ›".into(), Glyph::None, "", true),
+                    row("shis-ui-panels", "Paneles visibles ›".into(), Glyph::None, "", true),
+                    row("shis-ui-layouts", "Diseños de trabajo ›".into(), Glyph::None, "", true),
+                    rule(),
+                    check("shis-ui-guides", "Mostrar bordes para arrastrar", self.prefs.shis_layout_guides),
+                    check("shis-ui-flexible", "Permitir paneles más estrechos", self.prefs.shis_flexible_panels),
+                    check("shis-ui-lock", "Bloquear arrastre de paneles", self.prefs.shis_layout_locked),
+                    rule(),
+                    row("shis-ui-original", "Restaurar diseño original".into(), Glyph::None, "", true),
+                ],
+                2 => {
+                    let mut rows = vec![back(), rule(), heading("ESCALA DE INTERFAZ"),
+                        check("shis-ui-scale-system", "Tamaño del sistema", self.prefs.ui_scale.is_none())];
+                    for &percent in &crate::prefs::UI_SCALES {
+                        rows.push(check(&format!("shis-ui-scale-{percent}"), &format!("{percent}%"),
+                            self.prefs.ui_scale == Some(percent)));
+                    }
+                    rows
+                }
+                3 => vec![
+                    back(), rule(), heading("DISEÑOS DE TRABAJO"),
+                    row("shis-ui-original", "Original".into(), Glyph::None, "", true),
+                    row("shis-ui-timeline", "Línea de tiempo amplia".into(), Glyph::None, "", true),
+                    row("shis-ui-preview", "Vista previa amplia".into(), Glyph::None, "", true),
+                    row("shis-ui-minimal", "Minimalista (video y línea)".into(), Glyph::None, "", true),
+                    rule(),
+                    heading("MIS DISEÑOS"),
+                    row("shis-ui-save-1", "Guardar diseño 1".into(), Glyph::None, "", true),
+                    row("shis-ui-load-1", "Cargar diseño 1".into(), Glyph::None, "", self.prefs.shis_workspaces.contains_key("1")),
+                    row("shis-ui-save-2", "Guardar diseño 2".into(), Glyph::None, "", true),
+                    row("shis-ui-load-2", "Cargar diseño 2".into(), Glyph::None, "", self.prefs.shis_workspaces.contains_key("2")),
+                ],
+                4 => vec![
+                    back(), rule(), heading("PANELES VISIBLES"),
+                    check("shis-ui-panel-media", "Biblioteca", self.dock.contains(crate::ui::PaneKind::Media)),
+                    check("shis-ui-panel-preview", "Vista previa", self.dock.contains(crate::ui::PaneKind::Preview)),
+                    check("shis-ui-panel-inspector", "Propiedades", self.dock.contains(crate::ui::PaneKind::Inspector)),
+                    check("shis-ui-panel-timeline", "Línea de tiempo", self.dock.contains(crate::ui::PaneKind::Timeline)),
+                    check("shis-ui-panel-keyframes", "Fotogramas clave", self.dock.contains(crate::ui::PaneKind::Keyframes)),
+                    check("shis-ui-panel-speech", "Texto a voz", self.dock.contains(crate::ui::PaneKind::Speech)),
+                ],
+                _ => vec![back()],
+            };
+        }
         let selected = self.selection.len();
         let playhead = f64::from(self.playhead);
         let straddled = doc_view::items(self.doc()).iter().any(|(_, clip)| {
@@ -2755,6 +2813,8 @@ impl Studio {
                 },
             ],
             2 => vec![
+                row("shis-ui-open", "Personalizar interfaz ›".into(), Glyph::Settings, "", true),
+                rule(),
                 MenuItemData {
                     label: "LÍNEA DE TIEMPO".into(),
                     kind: MenuRow::Label,

@@ -55,14 +55,14 @@ const RETIRED: [&str; 1] = ["softwareGpu"];
 /// voiceover panel's, the server's, each rebound shortcut - which a save
 /// merges entry by entry. Every other value goes whole, the layout above
 /// all: half of one window's docks and half of another's is neither.
-const BY_ENTRY: [&str; 4] = ["voiceover", "server", "keybinds", "shisManualLaneHeights"];
+const BY_ENTRY: [&str; 5] = ["voiceover", "server", "keybinds", "shisManualLaneHeights", "shisWorkspaces"];
 
 /// The interface scales Settings > Appearance offers, smallest first, as
 /// percents of the display's own scale. Nothing on the list - and no value
 /// at all - leaves the window at the scale the platform hands it. 110 is
 /// for a 1x desk where 100 reads small and 125 is a size too far.
 /// https://github.com/jub0t/Concat/issues/320
-pub const UI_SCALES: [u32; 6] = [100, 110, 125, 150, 175, 200];
+pub const UI_SCALES: [u32; 8] = [80, 90, 100, 110, 125, 150, 175, 200];
 
 /// A title's look as the settings file keeps it: every field of a title,
 /// colours as `#rrggbb` or `#rrggbbaa`. A field missing from the file is
@@ -329,6 +329,12 @@ pub struct Preferences {
     pub shis_small_thumbnails: bool,
     /// Window-only heights, keyed by project and lane ID, not by row number.
     pub shis_manual_lane_heights: BTreeMap<String, f32>,
+    /// Layout-only controls: none are written to a video project.
+    pub shis_layout_guides: bool,
+    pub shis_layout_locked: bool,
+    pub shis_flexible_panels: bool,
+    /// User-saved wide and compact workspace pairs.
+    pub shis_workspaces: BTreeMap<String, SavedLayout>,
     /// The dark theme. `None` is the app's default, which is dark.
     pub dark: Option<bool>,
     /// The parent folder of the last project created successfully.
@@ -1313,9 +1319,11 @@ mod tests {
             .scale_index()
         };
         assert_eq!(at(None), 0);
-        assert_eq!(at(Some(100)), 1);
-        assert_eq!(at(Some(110)), 2);
-        assert_eq!(at(Some(200)), 6);
+        assert_eq!(at(Some(80)), 1);
+        assert_eq!(at(Some(90)), 2);
+        assert_eq!(at(Some(100)), 3);
+        assert_eq!(at(Some(110)), 4);
+        assert_eq!(at(Some(200)), 8);
         assert_eq!(at(Some(133)), 0);
     }
 
@@ -1324,10 +1332,12 @@ mod tests {
     #[test]
     fn a_row_finds_its_scale() {
         assert_eq!(Preferences::scale_at(0), None);
-        assert_eq!(Preferences::scale_at(1), Some(100));
-        assert_eq!(Preferences::scale_at(2), Some(110));
-        assert_eq!(Preferences::scale_at(6), Some(200));
-        assert_eq!(Preferences::scale_at(7), None);
+        assert_eq!(Preferences::scale_at(1), Some(80));
+        assert_eq!(Preferences::scale_at(2), Some(90));
+        assert_eq!(Preferences::scale_at(3), Some(100));
+        assert_eq!(Preferences::scale_at(4), Some(110));
+        assert_eq!(Preferences::scale_at(8), Some(200));
+        assert_eq!(Preferences::scale_at(9), None);
     }
 
     /// A scale reads as the multiplier the backend's `SLINT_SCALE_FACTOR`
@@ -1351,7 +1361,7 @@ mod tests {
         let text = serde_json::to_string(&prefs).unwrap();
         assert!(text.contains("\"uiScale\":150"), "{text}");
         let back: Preferences = serde_json::from_str(&text).unwrap();
-        assert_eq!(back.scale_index(), 4);
+        assert_eq!(back.scale_index(), 6);
         let older: Preferences = serde_json::from_str(r#"{"dark": true}"#).unwrap();
         assert_eq!(older.ui_scale, None);
         assert_eq!(older.scale_index(), 0);
