@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Shis: original procedural effect.
+format = 2
+
+[effect]
+id = "shis.spotlight"
+name = "Shis - Foco cinematográfico"
+kind = "effect"
+category = "Light"
+shelves = ["Shis"]
+version = 1
+order = 100
+intensity = "amount"
+description = "Destaca una zona con un foco elíptico suave. Oscurece y desatura el entorno sin modificar el encuadre."
+
+[[param]]
+key = "amount"
+label = "Intensidad"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 66
+animate = true
+
+[[param]]
+key = "x"
+label = "Centro X"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 50
+animate = true
+
+[[param]]
+key = "y"
+label = "Centro Y"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 50
+animate = true
+
+[[param]]
+key = "radius"
+label = "Radio"
+unit = "%"
+min = 8
+max = 100
+step = 1
+default = 40
+animate = true
+
+[[param]]
+key = "softness"
+label = "Transición"
+unit = "%"
+min = 5
+max = 100
+step = 1
+default = 55
+animate = true
+
+[[param]]
+key = "desaturate"
+label = "Desaturación exterior"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 45
+animate = true
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"
+
+[card]
+moment = 0.7

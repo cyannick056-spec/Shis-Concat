@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Shis: original procedural effect.
+format = 2
+
+[effect]
+id = "shis.glass-frame"
+name = "Shis - Marco de cristal"
+kind = "effect"
+category = "Basic"
+shelves = ["Shis"]
+version = 1
+order = 113
+intensity = "amount"
+description = "Marco traslúcido de doble línea con reflejo que recorre las esquinas, discreto para overlays."
+
+[[param]]
+key = "amount"
+label = "Intensidad"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 80
+animate = true
+
+[[param]]
+key = "width"
+label = "Ancho del marco"
+unit = "%"
+min = 1
+max = 18
+step = 1
+default = 6
+animate = true
+
+[[param]]
+key = "shine"
+label = "Reflejo"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 55
+animate = true
+
+[[param]]
+key = "speed"
+label = "Velocidad"
+unit = "x"
+min = 0
+max = 3
+step = 0.05
+default = 0.35
+animate = true
+
+[[param]]
+key = "tint"
+label = "Color frío → cálido"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 15
+animate = true
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"
+
+[card]
+moment = 0.6

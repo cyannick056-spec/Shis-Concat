@@ -1299,6 +1299,33 @@ impl Catalogue {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn shis_pack_is_valid() {
+        let catalogue = Catalogue::compiled_in();
+        for id in [
+            "shis.spotlight",
+            "shis.tilt-miniature",
+            "shis.speed-manga",
+            "shis.shockwave-ring",
+            "shis.comic-ink",
+            "shis.neon-sticker",
+            "shis.floating-shadow",
+            "shis.holofoil",
+            "shis.diamond-sparkles",
+            "shis.bokeh-drift",
+            "shis.perspective-card",
+            "shis.elastic-pop",
+            "shis.avatar-circle",
+            "shis.glass-frame",
+            "shis.graphic-trail",
+            "shis.torn-paper",
+            "shis.gaming-hud",
+        ] {
+            let package=catalogue.get(id).unwrap_or_else(|| panic!("missing {id}"));
+            assert!(package.shader().is_some(), "missing shader for {id}");
+        }
+    }
+
     use super::*;
     use concat_core::animate::Ease as KeyEase;
 

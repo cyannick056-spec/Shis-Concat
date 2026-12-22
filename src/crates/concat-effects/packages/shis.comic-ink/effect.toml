@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Shis: original procedural effect.
+format = 2
+
+[effect]
+id = "shis.comic-ink"
+name = "Shis - Cómic entintado"
+kind = "effect"
+category = "Stylize"
+shelves = ["Shis"]
+version = 1
+order = 104
+intensity = "amount"
+description = "Dibuja contornos basados en contraste y reduce suavemente los tonos para un estilo viñeta de acción."
+
+[[param]]
+key = "amount"
+label = "Intensidad"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 82
+animate = true
+
+[[param]]
+key = "ink"
+label = "Tinta"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 60
+animate = true
+
+[[param]]
+key = "levels"
+label = "Niveles de color"
+unit = ""
+min = 4
+max = 24
+step = 1
+default = 9
+animate = true
+
+[[param]]
+key = "width"
+label = "Grosor"
+unit = "px"
+min = 0.5
+max = 5
+step = 0.1
+default = 1.7
+animate = true
+
+[[param]]
+key = "color"
+label = "Color vivo"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 45
+animate = true
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"
+
+[card]
+moment = 0.7

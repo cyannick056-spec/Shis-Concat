@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Shis: original procedural effect.
+format = 2
+
+[effect]
+id = "shis.torn-paper"
+name = "Shis - Borde de papel rasgado"
+kind = "effect"
+category = "Basic"
+shelves = ["Shis"]
+version = 1
+order = 115
+description = "Recorta bordes orgánicos con pequeñas fibras y un borde de papel configurable. Conserva transparencia."
+
+[[param]]
+key = "depth"
+label = "Profundidad"
+unit = "%"
+min = 0
+max = 15
+step = 0.25
+default = 5
+animate = true
+
+[[param]]
+key = "frequency"
+label = "Detalle"
+unit = ""
+min = 4
+max = 50
+step = 1
+default = 22
+animate = true
+
+[[param]]
+key = "border"
+label = "Papel"
+unit = "%"
+min = 0
+max = 10
+step = 0.25
+default = 1.5
+animate = true
+
+[[param]]
+key = "warmth"
+label = "Calidez"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 35
+animate = true
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"
+
+[card]
+moment = 0

@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Shis: original procedural effect.
+format = 2
+
+[effect]
+id = "shis.gaming-hud"
+name = "Shis - HUD de objetivo"
+kind = "effect"
+category = "Stylize"
+shelves = ["Shis"]
+version = 1
+order = 116
+intensity = "amount"
+description = "Rejilla tecnológica y retícula con esquinas de enfoque, configurables. Decorativo, no realiza seguimiento automático."
+
+[[param]]
+key = "amount"
+label = "Intensidad"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 45
+animate = true
+
+[[param]]
+key = "x"
+label = "Centro X"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 50
+animate = true
+
+[[param]]
+key = "y"
+label = "Centro Y"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 50
+animate = true
+
+[[param]]
+key = "radius"
+label = "Tamaño de retícula"
+unit = "%"
+min = 5
+max = 60
+step = 1
+default = 24
+animate = true
+
+[[param]]
+key = "grid"
+label = "Rejilla"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 24
+animate = true
+
+[[param]]
+key = "tint"
+label = "Color frío → cálido"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 5
+animate = true
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"
+
+[card]
+moment = 0

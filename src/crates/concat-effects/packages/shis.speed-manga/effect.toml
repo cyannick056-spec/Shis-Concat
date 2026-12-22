@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Shis: original procedural effect.
+format = 2
+
+[effect]
+id = "shis.speed-manga"
+name = "Shis - Líneas de velocidad manga"
+kind = "effect"
+category = "Stylize"
+shelves = ["Shis"]
+version = 1
+order = 102
+intensity = "amount"
+description = "Trazos radiales animados en los bordes para carreras, golpes y momentos intensos. Centro limpio."
+
+[[param]]
+key = "amount"
+label = "Intensidad"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 72
+animate = true
+
+[[param]]
+key = "x"
+label = "Centro X"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 50
+animate = true
+
+[[param]]
+key = "y"
+label = "Centro Y"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 50
+animate = true
+
+[[param]]
+key = "density"
+label = "Densidad"
+unit = ""
+min = 12
+max = 128
+step = 1
+default = 62
+animate = true
+
+[[param]]
+key = "speed"
+label = "Velocidad"
+unit = "x"
+min = 0
+max = 3
+step = 0.05
+default = 1.2
+animate = true
+
+[[param]]
+key = "reach"
+label = "Longitud"
+unit = "%"
+min = 10
+max = 100
+step = 1
+default = 63
+animate = true
+
+[[param]]
+key = "tint"
+label = "Color frío → cálido"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 5
+animate = true
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"
+
+[card]
+moment = 0.57

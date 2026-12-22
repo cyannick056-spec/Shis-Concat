@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Shis: original procedural effect.
+format = 2
+
+[effect]
+id = "shis.floating-shadow"
+name = "Shis - Sombra flotante PNG"
+kind = "effect"
+category = "Light"
+shelves = ["Shis"]
+version = 1
+order = 106
+intensity = "amount"
+description = "Sombra suave desplazable para capas con transparencia; incluye margen ajustable para que la sombra quepa también alrededor de una foto opaca."
+
+[[param]]
+key = "padding"
+label = "Margen transparente"
+unit = "%"
+min = 0
+max = 25
+step = 0.5
+default = 7
+animate = true
+
+[[param]]
+key = "amount"
+label = "Intensidad"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 68
+animate = true
+
+[[param]]
+key = "offset_x"
+label = "Desplazamiento X"
+unit = "px"
+min = -35
+max = 35
+step = 0.5
+default = 5
+animate = true
+
+[[param]]
+key = "offset_y"
+label = "Desplazamiento Y"
+unit = "px"
+min = -35
+max = 35
+step = 0.5
+default = 12
+animate = true
+
+[[param]]
+key = "radius"
+label = "Suavidad"
+unit = "px"
+min = 1
+max = 35
+step = 0.5
+default = 12
+animate = true
+
+[[param]]
+key = "tint"
+label = "Color frío → cálido"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 0
+animate = true
+
+[wgsl]
+entry = "effect.wgsl"
+space = "linear"
+
+[card]
+moment = 0.7

@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Shis: original procedural effect.
+format = 2
+
+[effect]
+id = "shis.perspective-card"
+name = "Shis - Tarjeta 3D oscilante"
+kind = "effect"
+category = "Distort"
+shelves = ["Shis"]
+version = 1
+order = 110
+intensity = "amount"
+description = "Balanceo suave con perspectiva, giro y reflejo en una capa de imagen. La esquina original no se recorta: se crean márgenes transparentes."
+
+[[param]]
+key = "amount"
+label = "Intensidad"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 60
+animate = true
+
+[[param]]
+key = "speed"
+label = "Velocidad"
+unit = "x"
+min = 0
+max = 3
+step = 0.05
+default = 0.45
+animate = true
+
+[[param]]
+key = "tilt"
+label = "Inclinación máxima"
+unit = "°"
+min = 0
+max = 40
+step = 1
+default = 21
+animate = true
+
+[[param]]
+key = "light"
+label = "Reflejo"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 25
+animate = true
+
+[[param]]
+key = "scale"
+label = "Tamaño"
+unit = "%"
+min = 55
+max = 100
+step = 1
+default = 90
+animate = true
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"
+
+[card]
+moment = 0.48

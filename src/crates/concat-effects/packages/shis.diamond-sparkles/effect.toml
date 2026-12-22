@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Shis: original procedural effect.
+format = 2
+
+[effect]
+id = "shis.diamond-sparkles"
+name = "Shis - Destellos de diamante"
+kind = "effect"
+category = "Light"
+shelves = ["Shis"]
+version = 1
+order = 108
+intensity = "amount"
+description = "Estrellitas de cuatro puntas con halo, aparecen suavemente en posiciones distintas sin tapar la imagen."
+
+[[param]]
+key = "amount"
+label = "Intensidad"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 76
+animate = true
+
+[[param]]
+key = "speed"
+label = "Velocidad"
+unit = "x"
+min = 0
+max = 3
+step = 0.05
+default = 0.65
+animate = true
+
+[[param]]
+key = "density"
+label = "Densidad"
+unit = ""
+min = 3
+max = 16
+step = 1
+default = 8
+animate = true
+
+[[param]]
+key = "size"
+label = "Tamaño"
+unit = "%"
+min = 10
+max = 100
+step = 1
+default = 52
+animate = true
+
+[[param]]
+key = "tint"
+label = "Color frío → cálido"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 35
+animate = true
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"
+
+[card]
+moment = 1.3

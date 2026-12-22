@@ -244,6 +244,7 @@ impl Tracker {
 
 fn track(request:&TrackRequest,cancelled:&AtomicBool,report:&mut dyn FnMut(f32))->Result<TrackResult,String>{
     let check=||if cancelled.load(Ordering::Relaxed){Err("cancelled".to_owned())}else{Ok(())};
+    log::info!("shis tracking: decode anchor {:.3}s, source range {:.3}..{:.3}s, source {}x{}, target {:.4?}, half {:.4?}",request.anchor,request.from,request.to,request.size.0,request.size.1,request.center,request.half);
     let mut decoder=open_at(request,request.anchor)?;
     let (anchor_at,anchor_frame)=loop{
         check()?;
@@ -251,6 +252,7 @@ fn track(request:&TrackRequest,cancelled:&AtomicBool,report:&mut dyn FnMut(f32))
         let at=decoder.position().map(|p|p.as_f64()).unwrap_or(request.anchor);
         if at+0.025>=request.anchor {break (at,frame);}
     };
+    log::info!("shis tracking: anchor decoded at {:.3}s",anchor_at);
     let (mut forward,anchor)=Tracker::new(request,Gray::of_frame(&anchor_frame),anchor_at)?;
     let (mut backward,_)=Tracker::new(request,Gray::of_frame(&anchor_frame),anchor_at)?;
     drop(anchor_frame);
@@ -276,6 +278,7 @@ fn track(request:&TrackRequest,cancelled:&AtomicBool,report:&mut dyn FnMut(f32))
         if samples.len()>=12000{lost_at=Some(at);break;}
     }
     drop(decoder);
+    log::info!("shis tracking: forward completed, {} samples, last confident {:.3}s",samples.len(),forward.last_good);
     if request.to-forward.last_good>LOST_SECONDS+0.1{lost_at=Some(forward.last_good);}
     // Seek one-second windows and replay each decoded window backwards.
     // The two trackers have separate appearance models anchored to the same frame.
@@ -309,6 +312,7 @@ fn track(request:&TrackRequest,cancelled:&AtomicBool,report:&mut dyn FnMut(f32))
         progress((request.to-anchor_at).max(0.0)+(anchor_at-right));
     }
     if backward.last_good-request.from>LOST_SECONDS+0.1{lost_at=Some(backward.last_good);}
+    log::info!("shis tracking: reverse completed, {} total samples, first confident {:.3}s, partial {:?}",samples.len(),backward.last_good,lost_at);
     if samples.len()<2{return Err("Not enough reliable target points. Try another frame or a tighter box.".into());}
     samples.sort_by(|a,b|a.at.total_cmp(&b.at));
     let original=samples.clone();
@@ -355,13 +359,16 @@ impl Studio {
     }
 
     pub(super) fn shis_start_track(&mut self,id:&str) {
+        log::info!("shis tracking: requested clip {id}, playhead {:.3}s",self.playhead);
         if self.shis_track_job.is_some() {
+            log::warn!("shis tracking: another analysis is already running");
             self.notify(&t("studio.shisTrackBusy"),true);
             return;
         }
         self.flush_commit();
         let Some(clip)=self.clip(id).cloned() else { return; };
         if self.clip_locked(id,clip.lane) || !self.shis_can_track(&clip) {
+            log::warn!("shis tracking: cannot start (locked={}, video={}, constant_speed={}, speed={}, stabilized={}, animated_transform={})",self.clip_locked(id,clip.lane),self.kind(&clip)==Kind::Video,doc_view::constant_speed(&clip).is_some(),doc_view::speed(&clip),clip.picture.stabilize.is_some(),[&clip.picture.offset_x,&clip.picture.offset_y,&clip.picture.scale,&clip.picture.rotation,&clip.picture.stretch_x,&clip.picture.stretch_y].iter().any(|v|!v.keys.is_empty()));
             self.notify(&t("studio.shisTrackNotReady"),true);
             return;
         }
@@ -378,6 +385,7 @@ impl Studio {
             self.seek(start+((end-start)*0.5).min(1.0));
         }
         self.shis_track_pick=Some(TargetPick{clip:id.to_owned(),start:None,end:(0.0,0.0)});
+        log::info!("shis tracking: awaiting target rectangle at {:.3}s",self.playhead);
         self.notify(&t("studio.shisTrackPickHint"),false);
     }
 
@@ -391,7 +399,7 @@ impl Studio {
     }
     pub(super) fn shis_track_drag(&mut self,x:f32,y:f32)->bool {
         let Some(pick)=self.shis_track_pick.as_mut() else { return false; };
-        let Some(start)=pick.start else { return true; };
+        let Some(start)=pick.start else { log::warn!("shis tracking: released without a target press"); return true; };
         pick.end=(x.clamp(0.0,1.0),y.clamp(0.0,1.0));
         self.stage_guides=vec![
             StageGuideData{vertical:true,at:start.0},StageGuideData{vertical:true,at:pick.end.0},
@@ -401,9 +409,9 @@ impl Studio {
     }
     pub(super) fn shis_cancel_track(&mut self)->bool {
         let picking=self.shis_track_pick.take().is_some();
-        if picking { self.stage_guides.clear(); }
+        if picking { self.stage_guides.clear(); log::info!("shis tracking: target pick cancelled"); }
         if let Some(job)=self.shis_track_job.as_ref() {
-            job.store(true,Ordering::Relaxed);
+            if !job.swap(true,Ordering::Relaxed){log::info!("shis tracking: cancellation requested");}
             return true;
         }
         picking
@@ -424,11 +432,13 @@ impl Studio {
         let size=(size.width.get(),size.height.get());
         let (x,y)=((start.0+pick.end.0)*0.5,(start.1+pick.end.1)*0.5);
         if !self.footprint(&clip).contains(f64::from(x), f64::from(y), self.output_size()) {
+            log::warn!("shis tracking: target outside selected clip's visible footprint");
             self.shis_start_track(&pick.clip);
             return true;
         }
         let center=self.stage_to_source(&clip,f64::from(x),f64::from(y));
         if center.iter().any(|v|!v.is_finite()||*v<0.0||*v>1.0) {
+            log::warn!("shis tracking: invalid source coordinates {center:?}");
             self.notify(&t("studio.shisTrackPickHint"),true);
             return true;
         }
@@ -462,12 +472,14 @@ impl Studio {
         let request=TrackRequest{path:media.path,size,from,anchor,to,center,half};
         let cancelled=Arc::new(AtomicBool::new(false));
         self.shis_track_job=Some(Arc::clone(&cancelled));
+        log::info!("shis tracking: target selected and background analysis queued");
         self.notify(&t("studio.shisTrackWorking"),false);
         let id=pick.clip;
         let epoch=crate::host::project_epoch();
         spawn_long_in_project(
             move || {
                 let result=track(&request,&cancelled,&mut |fraction|{
+                    log::info!("shis tracking: {:.0}% analysed",fraction*100.0);
                     on_ui_in_project(epoch,move |studio,_,_| {
                         if studio.shis_track_job.as_ref().is_some_and(|job|!job.load(Ordering::Relaxed)){
                             studio.notify(&format!("{} {}%", t("studio.shisTrackWorking"),(fraction*100.0).round() as i32),false);
@@ -479,14 +491,16 @@ impl Studio {
             |studio,_,_,(id,original,map,from,speed,cancelled,result)| {
                 studio.shis_track_job=None;
                 if cancelled.load(Ordering::Relaxed) {
+                    log::info!("shis tracking: cancelled before applying any keyframes");
                     studio.notify(&t("studio.shisTrackCancelled"),false);
                     return;
                 }
                 let result=match result {
                     Ok(result)=>result,
-                    Err(error)=>{studio.notify(&format!("{}: {}",t("studio.shisTrackFailed"),error),true);return;}
+                    Err(error)=>{log::warn!("shis tracking: analysis failed: {error}");studio.notify(&format!("{}: {}",t("studio.shisTrackFailed"),error),true);return;}
                 };
                 if studio.clip(&id)!=Some(&original) || studio.clip_locked(&id,original.lane) || !studio.shis_can_track(&original) {
+                    log::warn!("shis tracking: clip changed or locked while analysis was running");
                     studio.notify(&t("studio.shisTrackChanged"),true);return;
                 }
                 let Some(item)=doc_view::parse::<ItemId>(&id) else {return;};
@@ -502,7 +516,8 @@ impl Studio {
                     }
                 }
                 studio.apply(Command::Batch{commands});
-                if !studio.clip(&id).is_some_and(|clip| !clip.picture.offset_x.keys.is_empty() && !clip.picture.offset_y.keys.is_empty()) { return; }
+                if !studio.clip(&id).is_some_and(|clip| !clip.picture.offset_x.keys.is_empty() && !clip.picture.offset_y.keys.is_empty()) { log::warn!("shis tracking: document refused keyframes"); return; }
+                log::info!("shis tracking: applied {} position samples, partial at {:?}",result.samples.len(),result.lost_at);
                 studio.selection=vec![id];
                 studio.seek((start+(result.anchor.at-from)/speed) as f32);
                 if let Some(lost)=result.lost_at {

@@ -1,4 +1,4 @@
-name: Build app - Shis refined editing Windows portable
+name: Build app - Shis Studio Effects Windows portable
 
 # Builds Concat - the Slint window, `src/crates/concat` - for every
 # platform and architecture it ships on, each on a runner of that
@@ -50,7 +50,7 @@ name: Build app - Shis refined editing Windows portable
 # artifacts of the run; nothing is published.
 on:
   push:
-    branches: [shis/refined-editor-0.2.14]
+    branches: [shis/studio-effects-0.2.14]
   workflow_dispatch:
 
 permissions:
@@ -502,6 +502,15 @@ jobs:
       # Bash on every platform, teed to a log: raw job logs need a login to
       # read, but the step summary is public - so on failure the tail of the
       # build goes there, and a red run explains itself to anyone.
+      - name: Validate built-in Shis effect shaders
+        if: matrix.platform == 'windows'
+        shell: bash
+        timeout-minutes: 25
+        working-directory: src
+        run: |
+          set -o pipefail
+          cargo test -p concat-effects --lib shis_pack_is_valid --target ${{ matrix.target }} 2>&1 | tee build.log
+
       - name: Build
         # A hundred minutes everywhere. The Mac runners have three cores
         # and 7 GB for a window whose generated UI takes far more than that
@@ -1069,7 +1078,7 @@ jobs:
           Locked tracks and animated positions are skipped.
           Right-click the image/video itself: Effects on this clip, Shis effects, or Lock / unlock this clip. Locks protect clips during the open project session.
           Shis cards apply to selected clips instead of timeline layers.
-          Captions: Position visually, drag, scale or rotate HOLA, then finish.
+          Captions: Position visually, drag, scale or rotate Texto, then finish.
           Undo/redo reveals the affected clip and its original editing position.
           Target tracking beta: pause on a clear frame then right-click a video > Follow target (beta). Tracks both directions.
           Set camera zoom first, then select a tight box over the target in preview.
@@ -1077,11 +1086,11 @@ jobs:
           stops if the target is lost. Esc or Cancel tracking aborts the job.
           This portable build is unsigned and shares Concat's project
           and preference format. Close the official editor first.
-          Source: https://github.com/cyannick056-spec/Shis-Concat/tree/shis/refined-editor-0.2.14
+          Source: https://github.com/cyannick056-spec/Shis-Concat/tree/shis/studio-effects-0.2.14
           '@ | Set-Content -LiteralPath "$dir\SHIS-README.txt" -Encoding UTF8
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Shis-Concat-0.2.14-Refined-Editing-Windows-x64-Portable
+          name: Shis-Concat-0.2.14-Studio-Effects-Windows-x64-Portable
           path: stage/Concat-*-windows-x86_64/*
           if-no-files-found: error

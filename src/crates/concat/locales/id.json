@@ -1092,7 +1092,7 @@
   "studio.shisSelectEffectClip": "Select an unlocked image or video to apply this effect directly.",
   "studio.shisCaptionCustom": "Custom",
   "studio.shisCaptionMouse": "Position visually",
-  "studio.shisCaptionPickHint": "Drag HOLA in the preview. Use its handles to resize or rotate, then press Done positioning.",
+  "studio.shisCaptionPickHint": "Drag Texto in the preview. Use its handles to resize or rotate, then press Done positioning.",
   "studio.shisToggleClipLock": "Lock / unlock this clip",
   "studio.shisClipLocked": "Clip locked individually.",
   "studio.shisClipUnlocked": "Clip unlocked.",
