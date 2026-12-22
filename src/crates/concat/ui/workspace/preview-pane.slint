@@ -806,8 +806,8 @@ component StageOverlay inherits Rectangle {
         width: root.width;
         height: root.height;
         if entry.id == "shis-caption-preview": Rectangle {
-            x: (entry.cx-entry.w/2)*parent.width;
-            y: (entry.cy-entry.h/2)*parent.height;
+            x: (entry.cx - entry.w / 2)*parent.width;
+            y: (entry.cy - entry.h / 2)*parent.height;
             width: entry.w*parent.width;
             height: entry.h*parent.height;
             transform-rotation: entry.rotation*1deg;
