@@ -926,6 +926,10 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         state.shis_animation_action(action.as_str(),index,value,text.as_str());
     }));
     editor.on_shis_animation_change(on_window!(|state,point:ShisAnimPoint|{state.shis_animation_change(point);}));
+    editor.on_shis_animation_upsert(on_window!(|state,point:ShisAnimPoint|{state.shis_animation_upsert(point);}));
+    editor.on_shis_animation_preview(move|phase:f32|{
+        Shell::with(|shell,_|shell.studio.borrow_mut().shis_animation_preview(phase));
+    });
     editor.on_shis_animation_scrub(move|phase:f32|{
         Shell::with(|shell,app|shell.studio.borrow_mut().shis_animation_scrub(&app,phase));
     });

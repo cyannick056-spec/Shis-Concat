@@ -33,11 +33,11 @@ pub(crate) fn tidy_background(background: &Background) -> Background {
 /// A value held to what an item's number may be.
 fn hold(property: KeyProperty, value: f64) -> f64 {
     match property {
-        KeyProperty::Scale => value.clamp(0.05, 8.0),
+        KeyProperty::Scale => value.clamp(0.05, 16.0),
         KeyProperty::StretchX | KeyProperty::StretchY => value.clamp(0.1, 10.0),
         KeyProperty::Opacity => value.clamp(0.0, 1.0),
         KeyProperty::Volume => value.max(0.0),
-        KeyProperty::OffsetX | KeyProperty::OffsetY => value.clamp(-3.0, 3.0),
+        KeyProperty::OffsetX | KeyProperty::OffsetY => value.clamp(-8.0, 8.0),
         KeyProperty::Rotation => value,
     }
 }

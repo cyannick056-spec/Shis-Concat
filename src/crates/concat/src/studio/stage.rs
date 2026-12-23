@@ -894,8 +894,8 @@ impl Studio {
                 }
                 for origin in origins {
                     let (x, y) = (
-                        (origin.offset_x + dx).clamp(-1.0, 1.0),
-                        (origin.offset_y + dy).clamp(-1.0, 1.0),
+                        (origin.offset_x + dx).clamp(-8.0, 8.0),
+                        (origin.offset_y + dy).clamp(-8.0, 8.0),
                     );
                     self.echo_edit(&origin.clip, |clip| {
                         let at = at_playhead(clip, playhead);
@@ -972,7 +972,7 @@ impl Studio {
                 }
                 self.echo_edit(clip, |clip| {
                     let at = at_playhead(clip, playhead);
-                    write_number(clip, KeyProperty::Scale, next.clamp(0.05, 8.0), at);
+                    write_number(clip, KeyProperty::Scale, next.clamp(0.05, 16.0), at);
                 });
             }
             Gesture::StageStretch {

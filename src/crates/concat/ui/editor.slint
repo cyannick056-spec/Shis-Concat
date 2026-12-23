@@ -89,6 +89,8 @@ export global Editor {
     callback shis-simplify-tracking(tolerance: float);
     callback shis-animation-action(action: string, index: int, value: float, text: string);
     callback shis-animation-change(point: ShisAnimPoint);
+    callback shis-animation-upsert(point: ShisAnimPoint);
+    callback shis-animation-preview(phase:float);
     callback shis-animation-scrub(phase: float);
     callback shis-animation-record(phase: float, x: float, y: float);
     callback shis-fish-open();

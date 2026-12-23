@@ -40,6 +40,8 @@ impl Studio {
             "delete-right" => self.delete_to_playhead(PlayheadSide::Right),
             // C: the picture selected is cropped on the monitor, or let go.
             "crop" => self.toggle_crop(),
+            "shis-animation" => self.open_shis_animation(None),
+            "shis-track-target" => {if let Some(id)=self.sole_selection(){self.shis_start_track(&id);}else{self.notify("Selecciona un video desbloqueado para seguir un objetivo.",true);}}
             "select-all" => self.select_all(),
             // The phone's way out of the clip tools: nothing selected, the
             // way a press on an empty lane leaves it.

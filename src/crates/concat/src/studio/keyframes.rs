@@ -254,7 +254,7 @@ impl Studio {
                     KeyProperty::Scale => (
                         t("common.scale"),
                         0.05,
-                        8.0,
+                        16.0,
                         0.01,
                         1.0,
                         ParamFormat::Fraction,
@@ -263,8 +263,8 @@ impl Studio {
                     ),
                     KeyProperty::OffsetX => (
                         t("common.positionX"),
-                        -1.0,
-                        1.0,
+                        -8.0,
+                        8.0,
                         0.005,
                         0.0,
                         ParamFormat::Centred,
@@ -273,8 +273,8 @@ impl Studio {
                     ),
                     KeyProperty::OffsetY => (
                         t("common.positionY"),
-                        -1.0,
-                        1.0,
+                        -8.0,
+                        8.0,
                         0.005,
                         0.0,
                         ParamFormat::Centred,

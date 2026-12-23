@@ -82,7 +82,7 @@ export component ShisTrackingDialog inherits Modal {
     property <float> req-x: (Math.abs(root.co)+Math.abs(root.si)/root.safe-aspect)/2;
     property <float> req-y: (Math.abs(root.si)*root.safe-aspect+Math.abs(root.co))/2;
     property <float> min-zoom: Math.max(2*root.req-x/Math.max(0.001,root.data.fit-w),2*root.req-y/Math.max(0.001,root.data.fit-h));
-    property <float> effective-zoom: Math.min(8,Math.max(0.05,Math.max(root.cover ? root.min-zoom : 0,root.zoom/(root.auto-zoom && root.data.ready ? Math.max(0.67,Math.min(1.5,root.data.review-size)) : 1))));
+    property <float> effective-zoom: Math.min(16,Math.max(0.05,Math.max(root.cover ? root.min-zoom : 0,root.zoom/(root.auto-zoom && root.data.ready ? Math.max(0.67,Math.min(1.5,root.data.review-size)) : 1))));
     pure function project-x(u:float,v:float) -> float {
         return ((u - root.data.crop-left)/Math.max(0.001,root.data.crop-w)-0.5)*root.data.flip-x*root.data.fit-w*root.effective-zoom*root.co
             - ((v - root.data.crop-top)/Math.max(0.001,root.data.crop-h)-0.5)*root.data.flip-y*root.data.fit-h*root.effective-zoom*root.si/root.safe-aspect;
@@ -97,8 +97,8 @@ export component ShisTrackingDialog inherits Modal {
     property <float> max-local-y: Math.max(0,root.data.fit-h*root.effective-zoom/2 - root.req-y);
     property <float> local-x: Math.min(root.max-local-x,Math.max(-root.max-local-x,root.raw-x*root.co+root.raw-y*root.si/root.safe-aspect));
     property <float> local-y: Math.min(root.max-local-y,Math.max(-root.max-local-y,-root.raw-x*root.si*root.safe-aspect+root.raw-y*root.co));
-    property <float> camera-x: Math.max(-3,Math.min(3,root.cover ? root.local-x*root.co - root.local-y*root.si/root.safe-aspect : root.raw-x));
-    property <float> camera-y: Math.max(-3,Math.min(3,root.cover ? root.local-x*root.si*root.safe-aspect+root.local-y*root.co : root.raw-y));
+    property <float> camera-x: Math.max(-8,Math.min(8,root.cover ? root.local-x*root.co - root.local-y*root.si/root.safe-aspect : root.raw-x));
+    property <float> camera-y: Math.max(-8,Math.min(8,root.cover ? root.local-x*root.si*root.safe-aspect+root.local-y*root.co : root.raw-y));
 
     VerticalLayout {
         padding: 12px; spacing: 8px;
@@ -146,8 +146,8 @@ export component ShisTrackingDialog inherits Modal {
                         function draw-box() {
                             root.target-u=(self.start-u+self.local-u())/2;
                             root.target-v=(self.start-v+self.local-v())/2;
-                            root.half-x=Math.max(5.0/Math.max(1,root.data.source-width),Math.abs(self.local-u() - self.start-u)/2);
-                            root.half-y=Math.max(5.0/Math.max(1,root.data.source-height),Math.abs(self.local-v() - self.start-v)/2);
+                            root.half-x=Math.max((root.precision==4?2.0:5.0)/Math.max(1,root.data.source-width),Math.abs(self.local-u() - self.start-u)/2);
+                            root.half-y=Math.max((root.precision==4?2.0:5.0)/Math.max(1,root.data.source-height),Math.abs(self.local-v() - self.start-v)/2);
                             root.selected=true;
                         }
                         pointer-event(event) => {
@@ -202,10 +202,10 @@ export component ShisTrackingDialog inherits Modal {
         }
         HorizontalLayout {
             spacing:8px;
-            TrackSlider { label:"Lupa de selección (no exporta)"; readout:"\{Math.round(root.view-zoom*10)/10}×"; minimum:1;maximum:8;value<=>root.view-zoom;enabled:root.can-edit;horizontal-stretch:1; }
+            TrackSlider { label:"Lupa de selección (no exporta)"; readout:"\{Math.round(root.view-zoom*10)/10}×"; minimum:1;maximum:32;value<=>root.view-zoom;enabled:root.can-edit;horizontal-stretch:1; }
             Button { label:root.pan-mode?"Mover lupa":"Seleccionar"; primary:root.pan-mode; enabled:root.can-edit; clicked=>{root.pan-mode=!root.pan-mode;} }
             Button { label:"Restablecer lupa"; enabled:root.can-edit;clicked=>{root.view-zoom=1;root.pan-u=0.5;root.pan-v=0.5;} }
-            TrackSlider { label:"Zoom de salida";readout:"\{Math.round(root.effective-zoom*100)/100}×";minimum:0.05;maximum:8;value<=>root.zoom;enabled:root.can-edit;horizontal-stretch:1; }
+            TrackSlider { label:"Zoom de salida";readout:"\{Math.round(root.effective-zoom*100)/100}×";minimum:0.05;maximum:16;value<=>root.zoom;enabled:root.can-edit;horizontal-stretch:1; }
             Button { label:"Centrar objetivo";enabled:root.can-edit;clicked=>{root.focus-x=0.5;root.focus-y=0.5;} }
         }
         Text { text:"Arrastra sobre el original para marcar; arrastra la cruz de la salida para colocar al objetivo. Vista de encuadre sin efectos ni otras capas.";color:Theme.fg-muted;font-size:Theme.fs-sm;wrap:word-wrap; }
@@ -233,16 +233,16 @@ export component ShisTrackingDialog inherits Modal {
                     CheckBox {text:"Evitar bordes vacíos";checked<=>root.cover;enabled:root.can-edit;}
                     CheckBox {text:"Zoom adaptativo";checked<=>root.auto-zoom;enabled:root.can-edit;}
                 }
-                Text { text:"Mayor suavidad reduce las vibraciones, pero puede retrasar los movimientos bruscos. El zoom adaptativo compensa cambios de tamaño del objetivo.";color:Theme.fg-muted;font-size:Theme.fs-sm;wrap:word-wrap; }
+                Text { text:"Menos suavidad pega la cámara al objetivo. Focus extremo limita el desplazamiento del suavizado. Zoom adaptativo compensa cambios de tamaño.";color:Theme.fg-muted;font-size:Theme.fs-sm;wrap:word-wrap; }
                 Rectangle { height:1px;background:Theme.line; }
                 Text { text:"Precisión y análisis";color:Theme.fg;font-weight:Theme.weight-title; }
                 HorizontalLayout {
                     spacing:6px;
-                    for choice[i] in ["Rápida","Equilibrada","Alta","Máxima"]: Button {
-                        label:choice;primary:root.precision==i;enabled:root.can-edit&&!root.data.ready;block:true;clicked=>{root.precision=i;}
+                    for choice[i] in ["Rápida","Equilibrada","Alta","Máxima","Focus extremo"]: Button {
+                        label:choice;primary:root.precision==i;enabled:root.can-edit&&!root.data.ready;block:true;clicked=>{root.precision=i;if(i==4){root.smoothing=12;root.search=75;root.confidence=65;root.recovery=1.5;root.adapt-size=true;root.follow-x=true;root.follow-y=true;}}
                     }
                 }
-                Text { text:"Alta y máxima conservan más detalle para objetos pequeños; pueden tardar más y usar más memoria.";color:Theme.fg-muted;font-size:Theme.fs-sm;wrap:word-wrap; }
+                Text { text:"Focus extremo: patrón RGB del Shis Focus, hasta 60 muestras/s, adaptación de tamaño y detección de dudas. Usa la lupa para marcar detalles desde 4 px de análisis. Más lento; no confunde zoom con detalle real.";color:Theme.fg-muted;font-size:Theme.fs-sm;wrap:word-wrap; }
                 HorizontalLayout {
                     spacing:16px;
                     TrackSlider {label:"Zona de búsqueda";readout:"\{Math.round(root.search)}%";value<=>root.search;enabled:root.can-edit&&!root.data.ready;}

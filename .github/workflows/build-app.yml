@@ -511,6 +511,16 @@ jobs:
           set -o pipefail
           cargo test -p concat-effects --lib shis_pack_is_valid --target ${{ matrix.target }} 2>&1 | tee build.log
 
+      - name: Test Shis Focus tiny target and recovery
+        if: matrix.platform == 'windows'
+        shell: bash
+        working-directory: src
+        run: |
+          set -o pipefail
+          printf '%s\n' '#[path = "crates/concat/src/studio/shis_focus_precision.rs"] mod focus_precision;' > focus-precision-check.rs
+          rustc --crate-name focus_precision_check --edition=2024 --test -O focus-precision-check.rs -o focus-precision-test.exe 2>&1 | tee build.log
+          ./focus-precision-test.exe 2>&1 | tee -a build.log
+
       - name: Build
         # A hundred minutes everywhere. The Mac runners have three cores
         # and 7 GB for a window whose generated UI takes far more than that
@@ -1098,6 +1108,6 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Shis-Concat-0.2.14-Animation-Fish-Tabs-Windows-x64-Portable
+          name: Shis-Concat-0.2.14-Keyframes-Focus-Extreme-Windows-x64-Portable
           path: stage/Concat-*-windows-x86_64/*
           if-no-files-found: error

@@ -142,6 +142,8 @@ pub const ACTIONS: &[Action] = &[
         id: "crop",
         defaults: &["c"],
     },
+    Action { id: "shis-animation", defaults: &["alt+k"] },
+    Action { id: "shis-track-target", defaults: &["alt+t"] },
     // The view.
     Action {
         id: "snap",
@@ -233,6 +235,8 @@ pub fn name(id: &str) -> String {
         "mute" => i18n::t("studio.mute"),
         "pan" => i18n::t("shortcuts.pan"),
         "crop" => i18n::t("clipInspector.crop"),
+        "shis-animation" => "Shis · Animation Studio".to_owned(),
+        "shis-track-target" => "Shis · Seguimiento de cámara".to_owned(),
         "snap" => i18n::t("common.snapToEdges"),
         "preview-axis" => i18n::t("shortcuts.previewAxis"),
         "preview-full" => i18n::t("previewPane.fullScreen"),

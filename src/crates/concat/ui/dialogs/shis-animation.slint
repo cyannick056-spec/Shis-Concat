@@ -33,12 +33,18 @@ export component ShisAnimationDialog inherits Modal {
     property <float> phase:0;
     property <bool> playing:false;
     property <bool> recording:false;
-    property <bool> trajectory:true;
+    property <bool> trajectory:false;
+    property <bool> advanced:false;
+    property <ShisAnimPoint> editable:root.advanced?root.point:root.current;
     property <bool> replace:false;
     property <float> record-x:0;
     property <float> record-y:0;
     property <string> preset-name:"";
     property <float> tolerance:1.5;
+    function toggle-play(){if(!root.recording){if(root.phase>=1){root.scrub(0);}root.playing=!root.playing;}}
+    function navigation(action:string){root.playing=false;Editor.shis-animation-action(action,0,root.phase,"");root.scrub(Editor.shis-animation-current.time);}
+    function apply-now(){if(!root.recording&&root.data.points.length>=2&&(!root.data.existing||root.replace)){root.playing=false;Editor.shis-animation-action("apply",0,root.replace?1:0,"");}}
+    function history(action:string){if(!root.recording){root.playing=false;Editor.shis-animation-action(action,0,0,"");root.scrub(Editor.shis-animation-current.time);}}
     function scrub(t:float){
         root.phase=Math.max(0,Math.min(1,t));
         Editor.shis-animation-scrub(root.phase);
@@ -46,18 +52,30 @@ export component ShisAnimationDialog inherits Modal {
     function edit(field:int,v:float){
         if (root.recording || root.data.points.length==0) { return; }
         root.playing=false;
-        Editor.shis-animation-change({time:field==0?v:root.point.time,
-            x:field==1?v:root.point.x,y:field==2?v:root.point.y,
-            zoom:field==3?v:root.point.zoom,rotation:field==4?v:root.point.rotation,
-            opacity:field==5?v:root.point.opacity,ease:field==6?Math.round(v):root.point.ease,selected:root.point.selected});
-        root.scrub(field==0?v:root.point.time);
+        if(root.advanced){
+            Editor.shis-animation-change({time:field==0?v:root.point.time,
+                x:field==1?v:root.point.x,y:field==2?v:root.point.y,
+                zoom:field==3?v:root.editable.zoom,rotation:field==4?v:root.editable.rotation,
+                opacity:field==5?v:root.editable.opacity,ease:field==6?Math.round(v):root.point.ease,selected:root.point.selected});
+            root.scrub(field==0?v:root.point.time);
+        }else{
+            Editor.shis-animation-upsert({time:root.phase,x:field==1?v:root.current.x,y:field==2?v:root.current.y,
+                zoom:field==3?v:root.current.zoom,rotation:field==4?v:root.current.rotation,
+                opacity:field==5?v:root.current.opacity,ease:field==6?Math.round(v):1,selected:false});
+            root.scrub(root.phase);
+        }
     }
     function set-position(x:float,y:float){
         if (root.recording){root.record-x=x;root.record-y=y;}
         else if(root.data.points.length>0){
             root.playing=false;
-            Editor.shis-animation-change({time:root.point.time,x:x,y:y,zoom:root.point.zoom,rotation:root.point.rotation,opacity:root.point.opacity,ease:root.point.ease,selected:root.point.selected});
-            root.scrub(root.point.time);
+            if(root.advanced){
+                Editor.shis-animation-change({time:root.point.time,x:x,y:y,zoom:root.editable.zoom,rotation:root.editable.rotation,opacity:root.editable.opacity,ease:root.point.ease,selected:root.point.selected});
+                root.scrub(root.point.time);
+            }else{
+                Editor.shis-animation-upsert({time:root.phase,x:x,y:y,zoom:root.current.zoom,rotation:root.current.rotation,opacity:root.current.opacity,ease:1,selected:false});
+                root.scrub(root.phase);
+            }
         }
     }
     Timer {
@@ -72,11 +90,38 @@ export component ShisAnimationDialog inherits Modal {
             }
         }
     }
-    VerticalLayout {
+    Timer {interval:250ms;running:!root.recording;triggered=>{Editor.shis-animation-preview(root.phase);}}
+    animation-keys := FocusScope {
+        horizontal-stretch:1;vertical-stretch:1;
+        focus-on-tab-navigation:false;
+        init=>{self.focus();}
+        key-pressed(event)=>{
+            if(event.text==Key.Escape){Editor.shis-animation-action("close",0,0,"");return accept;}
+            if(root.recording){return reject;}
+            if(event.modifiers.control || event.modifiers.meta){
+                if(event.text=="z" || event.text=="Z"){root.history(event.modifiers.shift?"redo":"undo");return accept;}
+                if(event.text=="y" || event.text=="Y"){root.history("redo");return accept;}
+                if(event.text=="c" || event.text=="C"){Editor.shis-animation-action("copy",0,0,"");return accept;}
+                if(event.text=="v" || event.text=="V"){Editor.shis-animation-action("paste",0,root.phase,"");return accept;}
+                return reject;
+            }
+            if(event.text==" "){root.toggle-play();return accept;}
+            if(event.text=="k" || event.text=="K"){root.playing=false;Editor.shis-animation-action("add",0,root.phase,"");return accept;}
+            if(event.text=="j" || event.text=="J"){root.navigation("previous");return accept;}
+            if(event.text=="l" || event.text=="L"){root.navigation("next");return accept;}
+            if(event.text==Key.LeftArrow || event.text==Key.RightArrow){root.playing=false;root.scrub(root.phase+(event.text==Key.LeftArrow?-1:1)*(event.modifiers.shift?0.25:0.033333)/Math.max(0.02,root.data.duration));return accept;}
+            if(event.text==Key.Delete){root.playing=false;Editor.shis-animation-action("remove-here",0,root.phase,"");return accept;}
+            if(event.text==Key.Return){root.apply-now();return accept;}
+            return reject;
+        }
+        VerticalLayout {
+        width:parent.width;height:parent.height;
         padding:12px;spacing:8px;
         HorizontalLayout {
             Text{text:root.data.name;color:Theme.fg;font-weight:Theme.weight-title;horizontal-stretch:1;overflow:elide;}
             Text{text:"\{Math.round(root.data.duration*100)/100}s · \{root.data.points.length} puntos";color:Theme.fg-muted;font-size:Theme.fs-sm;}
+            Button{label:"Sencillo";primary:!root.advanced;clicked=>{root.advanced=false;root.trajectory=false;animation-keys.focus();}}
+            Button{label:"Avanzado";primary:root.advanced;clicked=>{root.advanced=true;root.trajectory=true;root.scrub(root.point.time);animation-keys.focus();}}
         }
         HorizontalLayout {
             vertical-stretch:1;spacing:12px;
@@ -109,22 +154,29 @@ export component ShisAnimationDialog inherits Modal {
                         Rectangle {x:parent.width*(0.5+root.current.x) - 9px;y:parent.height*(0.5+root.current.y) - 9px;width:18px;height:18px;border-radius:9px;border-width:2px;border-color:Theme.accent;}
                         TouchArea {
                             mouse-cursor:crosshair;
-                            function pos(){root.set-position(self.mouse-x/Math.max(1px,self.width)-0.5,self.mouse-y/Math.max(1px,self.height)-0.5);}
-                            clicked=>{self.pos();}
+                            property <float> start-x;property <float> start-y;
+                            function pos(){root.set-position(self.start-x+(self.mouse-x-self.pressed-x)/Math.max(1px,self.width),self.start-y+(self.mouse-y-self.pressed-y)/Math.max(1px,self.height));}
+                            pointer-event(event)=>{
+                                if(event.kind==PointerEventKind.down){
+                                    animation-keys.focus();self.start-x=root.recording?root.record-x:root.current.x;self.start-y=root.recording?root.record-y:root.current.y;
+                                    if(!root.recording){Editor.shis-animation-action("gesture-start",0,0,"");}
+                                }
+                                if(event.kind==PointerEventKind.up){if(!root.recording){Editor.shis-animation-action("gesture-end",0,0,"");}}
+                            }
                             moved=>{if(self.pressed){self.pos();}}
                         }
                         if root.data.loading: Text{text:"Cargando referencia…";color:#ffffff;horizontal-alignment:center;vertical-alignment:center;}
                     }
                 }
-                Text{text:"Vista sobre fotograma fijo, sin otras capas. Arrastra el centro para editar. La grabación comprime los clips de más de 30 s.";color:Theme.fg-muted;font-size:Theme.fs-sm;wrap:word-wrap;}
+                Text{text:root.advanced?"Vista del fotograma muestreada, sin otras capas. La grabación comprime clips de más de 30 s.":"1. Mueve el cabezal.  2. Arrastra la imagen o cambia el zoom.  3. Repite en otro momento. Cada cambio crea un punto.";color:Theme.fg-muted;font-size:Theme.fs-sm;wrap:word-wrap;}
                 HorizontalLayout {
                     spacing:6px;
-                    Button{label:root.playing?"Pausar":"Reproducir";enabled:!root.recording;primary:root.playing;clicked=>{if(root.phase>=1){root.scrub(0);}root.playing=!root.playing;}}
-                    Button{label:root.recording?"Detener grabación":"Grabar movimiento";primary:root.recording;clicked=>{
+                    Button{label:root.playing?"Pausar":"Reproducir";enabled:!root.recording;primary:root.playing;clicked=>{root.toggle-play();animation-keys.focus();}}
+                    if root.advanced: Button{label:root.recording?"Detener grabación":"Grabar movimiento";primary:root.recording;clicked=>{
                         if(root.recording){root.recording=false;Editor.shis-animation-action("record-stop",0,0,"");}
                         else{root.playing=false;root.record-x=root.current.x;root.record-y=root.current.y;root.phase=0;Editor.shis-animation-action("record-start",0,0,"");root.recording=true;Editor.shis-animation-record(0,root.record-x,root.record-y);}
                     }}
-                    CheckBox{text:"Trayectoria";checked<=>root.trajectory;}
+                    if root.advanced: CheckBox{text:"Trayectoria";checked<=>root.trajectory;}
                 }
                 Slider{minimum:0;maximum:1;value:root.phase;enabled:!root.recording;changed(v)=>{root.playing=false;root.scrub(v);}}
                 Text{text:"\{Math.round(root.phase*root.data.duration*100)/100}s";color:Theme.fg-muted;font-size:Theme.fs-sm;}
@@ -141,22 +193,22 @@ export component ShisAnimationDialog inherits Modal {
                         for name[i] in ["Flotar","Fundir","Impacto","Balanceo"]: Button{label:name;block:true;enabled:!root.recording;clicked=>{root.playing=false;Editor.shis-animation-action("preset",i+4,0,"");root.scrub(0);}}
                     }
                     Rectangle{height:1px;background:Theme.line;}
-                    Text{text:"Editar punto \{root.data.focused+1}";color:Theme.fg;font-weight:Theme.weight-title;}
-                    AnimSlider{label:"Tiempo";readout:"\{Math.round(root.point.time*root.data.duration*100)/100}s";amount:root.point.time;enabled:!root.recording;edited(v)=>{root.edit(0,v);}}
-                    HorizontalLayout {spacing:10px;
-                        AnimSlider{label:"Posición X";readout:"\{Math.round(root.point.x*100)}%";minimum:-1;maximum:1;amount:root.point.x;enabled:!root.recording;edited(v)=>{root.edit(1,v);}}
-                        AnimSlider{label:"Posición Y";readout:"\{Math.round(root.point.y*100)}%";minimum:-1;maximum:1;amount:root.point.y;enabled:!root.recording;edited(v)=>{root.edit(2,v);}}
+                    Text{text:root.advanced?"Editar punto \{root.data.focused+1}":"Ajustar imagen en este momento";color:Theme.fg;font-weight:Theme.weight-title;}
+                    if root.advanced: AnimSlider{label:"Tiempo";readout:"\{Math.round(root.point.time*root.data.duration*100)/100}s";amount:root.point.time;enabled:!root.recording;edited(v)=>{root.edit(0,v);}}
+                    if root.advanced: HorizontalLayout {spacing:10px;
+                        AnimSlider{label:"Posición X";readout:"\{Math.round(root.point.x*100)}%";minimum:-8;maximum:8;amount:root.point.x;enabled:!root.recording;edited(v)=>{root.edit(1,v);}}
+                        AnimSlider{label:"Posición Y";readout:"\{Math.round(root.point.y*100)}%";minimum:-8;maximum:8;amount:root.point.y;enabled:!root.recording;edited(v)=>{root.edit(2,v);}}
                     }
-                    AnimSlider{label:"Zoom";readout:"\{Math.round(root.point.zoom*100)/100}×";minimum:0.05;maximum:8;amount:root.point.zoom;enabled:!root.recording;edited(v)=>{root.edit(3,v);}}
+                    AnimSlider{label:"Zoom";readout:"\{Math.round(root.editable.zoom*100)/100}×";minimum:0.05;maximum:16;amount:root.editable.zoom;enabled:!root.recording;edited(v)=>{root.edit(3,v);}}
                     HorizontalLayout {spacing:10px;
-                        AnimSlider{label:"Rotación";readout:"\{Math.round(root.point.rotation)}°";minimum:-180;maximum:180;amount:root.point.rotation;enabled:!root.recording;edited(v)=>{root.edit(4,v);}}
-                        AnimSlider{label:"Opacidad";readout:"\{Math.round(root.point.opacity*100)}%";amount:root.point.opacity;enabled:!root.recording;edited(v)=>{root.edit(5,v);}}
+                        AnimSlider{label:"Rotación";readout:"\{Math.round(root.editable.rotation)}°";minimum:-180;maximum:180;amount:root.editable.rotation;enabled:!root.recording;edited(v)=>{root.edit(4,v);}}
+                        AnimSlider{label:"Opacidad";readout:"\{Math.round(root.editable.opacity*100)}%";amount:root.editable.opacity;enabled:!root.recording;edited(v)=>{root.edit(5,v);}}
                     }
-                    Text{text:"Curva hacia este punto";color:Theme.fg;font-weight:Theme.weight-title;}
+                    Text{text:root.advanced?"Curva hacia este punto":"Movimiento";color:Theme.fg;font-weight:Theme.weight-title;}
                     HorizontalLayout{spacing:4px;
-                        for name[i] in ["Lineal","Suave","Acelerar","Frenar"]: Button{label:name;primary:root.point.ease==i;block:true;enabled:!root.recording;clicked=>{root.edit(6,i);}}
+                        for name[i] in ["Lineal","Suave","Acelerar","Frenar"]: Button{label:name;primary:root.editable.ease==i;block:true;enabled:!root.recording;clicked=>{root.edit(6,i);}}
                     }
-                    Rectangle {
+                    if root.advanced: Rectangle {
                         height:46px;background:Theme.well;border-radius:Theme.r;clip:true;
                         property <float> t:root.phase;
                         Path {
@@ -178,16 +230,16 @@ export component ShisAnimationDialog inherits Modal {
         }
         Rectangle {
             height:34px;background:Theme.well;border-radius:Theme.r;clip:true;
-            TouchArea{enabled:!root.recording;clicked=>{root.playing=false;root.scrub(self.mouse-x/Math.max(1px,self.width));}}
+            TouchArea{enabled:!root.recording;clicked=>{animation-keys.focus();root.playing=false;root.scrub(self.mouse-x/Math.max(1px,self.width));} moved=>{if(self.pressed){root.playing=false;root.scrub(self.mouse-x/Math.max(1px,self.width));}}}
             Rectangle{x:root.phase*parent.width;y:0;width:1px;height:parent.height;background:Theme.accent;}
             for p[i] in root.data.points: Rectangle {
                 x:Math.max(0px,Math.min(parent.width - 12px,parent.width*p.time - 6px));y:10px;width:12px;height:12px;
                 background:p.selected||root.data.focused==i?Theme.accent:#b0b3b8;border-radius:2px;
                 transform-rotation:45deg;
-                TouchArea{enabled:!root.recording;mouse-cursor:pointer;clicked=>{root.playing=false;Editor.shis-animation-action("focus",i,0,"");root.scrub(p.time);}}
+                TouchArea{enabled:!root.recording;mouse-cursor:pointer;clicked=>{root.playing=false;Editor.shis-animation-action("focus",i,0,"");root.scrub(p.time);animation-keys.focus();}}
             }
         }
-        ScrollView {
+        if root.advanced: ScrollView {
             height:37px; viewport-height:35px; viewport-width:Math.max(self.width,root.data.points.length*77px);
             HorizontalLayout{width:root.data.points.length*77px; spacing:3px;
                 for p[i] in root.data.points: Rectangle{width:74px;height:30px;background:root.data.focused==i?Theme.field-active:Theme.well;border-radius:Theme.r-sm;
@@ -200,22 +252,31 @@ export component ShisAnimationDialog inherits Modal {
             }
         }
         HorizontalLayout{spacing:5px;
-            Button{label:"+ Punto";enabled:!root.recording;clicked=>{root.playing=false;Editor.shis-animation-action("add",0,root.phase,"");}}
+            Button{label:"Anterior · J";enabled:!root.recording;clicked=>{root.navigation("previous");animation-keys.focus();}}
+            Button{label:"+ Punto · K";primary:true;enabled:!root.recording;clicked=>{root.playing=false;Editor.shis-animation-action("add",0,root.phase,"");animation-keys.focus();}}
+            Button{label:"Siguiente · L";enabled:!root.recording;clicked=>{root.navigation("next");animation-keys.focus();}}
+            Button{label:"Eliminar aquí";enabled:!root.recording&&root.data.points.length>1;clicked=>{Editor.shis-animation-action("remove-here",0,root.phase,"");animation-keys.focus();}}
+            Rectangle{horizontal-stretch:1;}
+            Button{label:"Deshacer";enabled:!root.recording;clicked=>{root.history("undo");animation-keys.focus();}}
+            Button{label:"Rehacer";enabled:!root.recording;clicked=>{root.history("redo");animation-keys.focus();}}
+        }
+        if root.advanced: HorizontalLayout{spacing:5px;
             Button{label:"Eliminar marcados";enabled:!root.recording;clicked=>{Editor.shis-animation-action("delete-selected",0,0,"");}}
             Button{label:"Copiar";enabled:!root.recording;clicked=>{Editor.shis-animation-action("copy",0,0,"");}}
             Button{label:"Pegar aquí";enabled:!root.recording;clicked=>{Editor.shis-animation-action("paste",0,root.phase,"");}}
             Button{label:"← 5%";enabled:!root.recording;clicked=>{Editor.shis-animation-action("shift",0,-0.05,"");}}
             Button{label:"5% →";enabled:!root.recording;clicked=>{Editor.shis-animation-action("shift",0,0.05,"");}}
             Rectangle{horizontal-stretch:1;}
-            Button{label:"Eliminar punto actual";enabled:!root.recording&&root.data.points.length>2;clicked=>{Editor.shis-animation-action("remove",root.data.focused,0,"");}}
         }
+        Text{text:"Espacio: reproducir · K: punto · J/L: anterior/siguiente · ←/→: mover tiempo · Supr: borrar · Ctrl+Z/Y: deshacer/rehacer · Enter: aplicar";font-size:Theme.fs-sm;color:Theme.fg-muted;wrap:word-wrap;}
         if root.data.existing:CheckBox{text:"Reemplazar claves de transformación y opacidad existentes (Ctrl+Z para deshacer)";checked<=>root.replace;}
         Text{text:root.data.status;color:Theme.fg-muted;wrap:word-wrap;font-size:Theme.fs-sm;}
         HorizontalLayout{spacing:8px;
             Button{label:"Cancelar";clicked=>{Editor.shis-animation-action("close",0,0,"");}}
             Rectangle{horizontal-stretch:1;}
             Button{label:"Aplicar animación";primary:true;large:true;enabled:!root.recording&&root.data.points.length>=2&&(!root.data.existing||root.replace);
-                clicked=>{root.playing=false;Editor.shis-animation-action("apply",0,root.replace?1:0,"");}}
+                clicked=>{root.apply-now();}}
+        }
         }
     }
 }

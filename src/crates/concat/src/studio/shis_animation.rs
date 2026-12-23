@@ -5,16 +5,30 @@ use super::*;
 const MAX_POINTS:usize=600;
 const PROPS:[KeyProperty;5]=[KeyProperty::OffsetX,KeyProperty::OffsetY,KeyProperty::Scale,KeyProperty::Rotation,KeyProperty::Opacity];
 
+#[derive(Clone)]
+struct Snapshot { points:Vec<ShisAnimPoint>, phase:f32, focus:usize }
 pub(super) struct AnimationSetup {
     id:String, original:Item, token:u64, image:slint::Image, loading:bool,
     aspect:f32,fit_w:f32,fit_h:f32, duration:f32, existing:bool,
     points:Vec<ShisAnimPoint>, focus:usize, phase:f32, status:String,
     clipboard:Vec<ShisAnimPoint>, recording:bool, base:ShisAnimPoint,
+    undo:Vec<Snapshot>, redo:Vec<Snapshot>, gesture:bool,
+    source_path:String, video:bool, preview_busy:bool, preview_phase:f32,
+}
+impl AnimationSetup{
+    fn snapshot(&self)->Snapshot{Snapshot{points:self.points.clone(),phase:self.phase,focus:self.focus}}
+    fn restore(&mut self,s:Snapshot){self.points=s.points;self.phase=s.phase;self.focus=s.focus;}
+    fn remember(&mut self){if self.gesture{return;}let snap=self.snapshot();self.undo.push(snap);if self.undo.len()>48{self.undo.remove(0);}self.redo.clear();}
+    fn step_history(&mut self,redo:bool){
+        self.gesture=false;
+        let snap=if redo{self.redo.pop()}else{self.undo.pop()};
+        if let Some(s)=snap {let now=self.snapshot();if redo{self.undo.push(now);}else{self.redo.push(now);}self.restore(s);}
+    }
 }
 fn clean(mut p:ShisAnimPoint)->ShisAnimPoint{
     let safe=|x:f32,lo:f32,hi:f32,fallback:f32|if x.is_finite(){x.clamp(lo,hi)}else{fallback};
-    p.time=safe(p.time,0.,1.,0.);p.x=safe(p.x,-3.,3.,0.);p.y=safe(p.y,-3.,3.,0.);
-    p.zoom=safe(p.zoom,0.05,8.,1.);p.rotation=safe(p.rotation,-180.,180.,0.);
+    p.time=safe(p.time,0.,1.,0.);p.x=safe(p.x,-8.,8.,0.);p.y=safe(p.y,-8.,8.,0.);
+    p.zoom=safe(p.zoom,0.05,16.,1.);p.rotation=safe(p.rotation,-180.,180.,0.);
     p.opacity=safe(p.opacity,0.,1.,1.);p.ease=p.ease.clamp(0,3);p
 }
 fn from_item(clip:&Item,time:f32)->ShisAnimPoint{
@@ -85,7 +99,7 @@ impl Studio {
         let stretch_x=clip.picture.stretch_x.value;
         let stretch_y=clip.picture.stretch_y.value;
         let base=from_item(&clip,0.);
-        let mut times=vec![0.,1.];
+        let mut times=vec![0.];
         for prop in PROPS{
             for key in &doc_view::animated(&clip,prop).keys{
                 let t=doc_view::share_of(&clip,key.at) as f32;
@@ -93,18 +107,20 @@ impl Studio {
             }
         }
         let existing=PROPS.iter().any(|p|!doc_view::animated(&clip,*p).keys.is_empty());
+        if existing{times.push(1.);}
         times.sort_by(f32::total_cmp);times.dedup_by(|a,b|(*a-*b).abs()<0.00001);
         let dense=times.len()>MAX_POINTS;
         if dense{let n=times.len();times=(0..MAX_POINTS).map(|i|times[i*(n-1)/(MAX_POINTS-1)]).collect();}
         let points=times.into_iter().map(|t|from_item(&clip,t)).collect();
+        let video=self.kind(&clip)==Kind::Video;
         let source_at=if self.kind(&clip)==Kind::Image{0.}else{doc_view::source_second(&clip,doc_view::start_s(&clip)).max(0.)};
         let crop=clip.picture.crop;let flip_h=clip.picture.flip_h;let flip_v=clip.picture.flip_v;
         self.pause();self.end_audition();self.cancel_colour_pick();self.selection=vec![id.clone()];
         self.shis_dialog_token=self.shis_dialog_token.wrapping_add(1);let token=self.shis_dialog_token;
         self.shis_animation=Some(AnimationSetup{id,original:clip,token,image:slint::Image::default(),loading:true,
             aspect:(ow/oh) as f32,fit_w:(sw*fit/ow*stretch_x) as f32,fit_h:(sh*fit/oh*stretch_y) as f32,duration,existing,
-            points,focus:0,phase:0.,clipboard:vec![],recording:false,base,
-            status:if dense{"Hay muchas claves; la vista las muestra muestreadas. Simplifica primero si quieres conservar la trayectoria.".into()}else{"Elige un preset o crea tus puntos. No se modifica el proyecto hasta Aplicar.".into()},
+            points,focus:0,phase:0.,clipboard:vec![],recording:false,base,undo:vec![],redo:vec![],gesture:false,source_path:media.path.clone(),video,preview_busy:false,preview_phase:0.,
+            status:if dense{"Hay muchas claves; la vista las muestra muestreadas. Simplifica primero si quieres conservar la trayectoria.".into()}else{"Mueve el cabezal y arrastra la imagen o cambia el zoom: se crea un punto automáticamente. No se modifica el proyecto hasta Aplicar.".into()},
         });
         let path=media.path;
         spawn_in_project(move||{
@@ -125,6 +141,38 @@ impl Studio {
             if let Some(s)=studio.shis_animation.as_mut().filter(|s|s.token==token){
                 s.loading=false;
                 if let Ok(frame)=out{s.image=image_of(&frame);}else{s.status="No se pudo cargar la imagen de referencia; los controles siguen disponibles.".into();}
+            }
+        });
+    }
+    /// A single sampled source-frame job at a time; unlike the main
+    /// compositor this preview deliberately excludes other tracks and effects.
+    pub(crate) fn shis_animation_preview(&mut self,phase:f32){
+        let Some(s)=self.shis_animation.as_mut() else{return;};
+        if !s.video||s.loading||s.preview_busy||!phase.is_finite(){return;}
+        let phase=phase.clamp(0.,1.);
+        if (phase-s.preview_phase).abs()*s.duration<0.12{return;}
+        s.preview_busy=true;s.preview_phase=phase;
+        let token=s.token;let path=s.source_path.clone();let clip=s.original.clone();
+        let t=doc_view::start_s(&clip)+(f64::from(phase)*doc_view::len_s(&clip)).min((doc_view::len_s(&clip)-0.03).max(0.));
+        let source_at=doc_view::source_second(&clip,t).max(0.);
+        let crop=clip.picture.crop;let flip_h=clip.picture.flip_h;let flip_v=clip.picture.flip_v;
+        spawn_in_project(move||{
+            let frame=media::card_still(&path,source_at,720).map_err(|e|e.to_string())?;
+            let (w,h)=(frame.width(),frame.height());
+            let raw=image::RgbaImage::from_raw(w,h,frame.pixels().to_vec()).ok_or("Formato de vista no compatible.")?;
+            let mut img=if let Some(r)=crop{
+                let x=((r.left*f64::from(w)).round() as u32).min(w-1);
+                let y=((r.top*f64::from(h)).round() as u32).min(h-1);
+                let cw=((1.-r.left-r.right).max(0.1)*f64::from(w)).round() as u32;
+                let ch=((1.-r.top-r.bottom).max(0.1)*f64::from(h)).round() as u32;
+                image::imageops::crop_imm(&raw,x,y,cw.clamp(1,w-x),ch.clamp(1,h-y)).to_image()
+            }else{raw};
+            if flip_h{image::imageops::flip_horizontal_in_place(&mut img);}
+            if flip_v{image::imageops::flip_vertical_in_place(&mut img);}
+            Frame::from_rgba(img.width(),img.height(),img.into_raw()).ok_or("No se pudo preparar la vista.").map_err(str::to_owned)
+        },move|studio,_,_,out|{
+            if let Some(s)=studio.shis_animation.as_mut().filter(|s|s.token==token){
+                s.preview_busy=false;if let Ok(frame)=out{s.image=image_of(&frame);}
             }
         });
     }
@@ -156,9 +204,20 @@ impl Studio {
     pub(crate) fn shis_animation_change(&mut self,point:ShisAnimPoint){
         if let Some(s)=self.shis_animation.as_mut(){
             if s.recording||s.points.is_empty(){return;}
-            let mut point=clean(point);point.selected=s.points[s.focus].selected;
+            s.remember();let mut point=clean(point);point.selected=s.points[s.focus].selected;
             s.points[s.focus]=point.clone();s.phase=point.time;normalise(s,point.time);
         }
+    }
+    pub(crate) fn shis_animation_upsert(&mut self,point:ShisAnimPoint){
+        let Some(s)=self.shis_animation.as_mut() else{return;};
+        if s.recording{return;}
+        let mut p=clean(point);let t=p.time;
+        let epsilon=(0.007/s.duration.max(0.02)).max(0.00001);
+        let existing=s.points.iter().position(|old|(old.time-t).abs()<=epsilon);
+        if existing.is_none()&&s.points.len()>=MAX_POINTS{s.status="Límite de puntos alcanzado.".into();return;}
+        s.remember();
+        if let Some(i)=existing{p.time=s.points[i].time;p.selected=s.points[i].selected;s.points[i]=p;}else{p.selected=false;s.points.push(p);}
+        s.phase=t;normalise(s,t);
     }
     pub(crate) fn shis_animation_action(&mut self,action:&str,index:i32,value:f32,text:&str){
         if action=="close"{self.shis_animation=None;return;}
@@ -166,22 +225,27 @@ impl Studio {
         let Some(s)=self.shis_animation.as_mut() else{return;};
         let i=index.max(0) as usize;
         match action{
-            "preset"=>{s.points=preset(&s.base,index);s.focus=0;s.phase=0.;s.status="Preset listo: modifica los puntos como quieras.".into();}
+            "undo"|"redo"=>{if !s.recording{s.step_history(action=="redo");}}
+            "gesture-start"=>{if !s.recording&&!s.gesture{s.remember();s.gesture=true;}}
+            "gesture-end"=>{s.gesture=false;}
+            "preset"=>{s.remember();s.points=preset(&s.base,index);s.focus=0;s.phase=0.;s.status="Preset listo: modifica los puntos como quieras.".into();}
             "focus"=>{if i<s.points.len(){s.focus=i;s.phase=s.points[i].time;}}
+            "previous"|"next"=>{let t=value.clamp(0.,1.);let i=if action=="previous"{s.points.iter().rposition(|p|p.time<t-0.00001).unwrap_or(0)}else{s.points.iter().position(|p|p.time>t+0.00001).unwrap_or(s.points.len()-1)};s.focus=i;s.phase=s.points[i].time;}
+            "remove-here"=>{if s.points.len()>1{if let Some(i)=s.points.iter().position(|p|(p.time-value).abs()<0.007/s.duration.max(0.02)){s.remember();s.points.remove(i);normalise(s,value);s.phase=value.clamp(0.,1.);}}}
             "toggle"=>{if let Some(p)=s.points.get_mut(i){p.selected=!p.selected;}}
-            "add"=>{if s.points.len()<MAX_POINTS&&value.is_finite(){let t=value.clamp(0.,1.);let mut p=sample(&s.points,t);p.selected=false;s.points.push(p);normalise(s,t);s.phase=t;}}
-            "remove"=>{if s.points.len()>2&&i<s.points.len(){s.points.remove(i);{let wanted=s.phase;normalise(s,wanted);};}}
-            "delete-selected"=>{let n=s.points.iter().filter(|p|!p.selected).count();if n>=2{s.points.retain(|p|!p.selected);{let wanted=s.phase;normalise(s,wanted);};}else{s.status="Conserva al menos dos puntos.".into();}}
+            "add"=>{if value.is_finite(){let t=value.clamp(0.,1.);if let Some(i)=s.points.iter().position(|p|(p.time-t).abs()<0.00001){s.focus=i;s.phase=t;}else if s.points.len()<MAX_POINTS{s.remember();let mut p=sample(&s.points,t);p.selected=false;s.points.push(p);normalise(s,t);s.phase=t;}}}
+            "remove"=>{if s.points.len()>1&&i<s.points.len(){s.remember();s.points.remove(i);{let wanted=s.phase;normalise(s,wanted);};}}
+            "delete-selected"=>{let n=s.points.iter().filter(|p|!p.selected).count();if n>=1{s.remember();s.points.retain(|p|!p.selected);{let wanted=s.phase;normalise(s,wanted);};}else{s.status="Conserva al menos un punto.".into();}}
             "copy"=>{s.clipboard=s.points.iter().filter(|p|p.selected).cloned().collect();if s.clipboard.is_empty(){if let Some(p)=s.points.get(s.focus){s.clipboard.push(p.clone());}}s.status=format!("{} puntos copiados.",s.clipboard.len());}
-            "paste"=>{if let Some(first)=s.clipboard.first(){let shift=value-first.time;let copied:Vec<_>=s.clipboard.iter().cloned().map(|mut p|{p.time=(p.time+shift).clamp(0.,1.);p.selected=true;p}).collect();for p in copied{if s.points.len()<MAX_POINTS{s.points.push(p);}}normalise(s,value);s.phase=value.clamp(0.,1.);}}
-            "shift"=>{if value.is_finite(){let any=s.points.iter().any(|p|p.selected);for (i,p) in s.points.iter_mut().enumerate(){if p.selected||!any&&i==s.focus{p.time=(p.time+value).clamp(0.,1.);}}{let wanted=s.phase+value;normalise(s,wanted);};}}
-            "record-start"=>{s.points.clear();s.recording=true;s.phase=0.;s.status="Grabando posición: arrastra el centro en la vista.".into();}
+            "paste"=>{if let Some(first)=s.clipboard.first(){let shift=value-first.time;let copied:Vec<_>=s.clipboard.iter().cloned().map(|mut p|{p.time=(p.time+shift).clamp(0.,1.);p.selected=true;p}).collect();s.remember();for p in copied{if let Some(i)=s.points.iter().position(|q|(q.time-p.time).abs()<0.00001){s.points[i]=p;}else if s.points.len()<MAX_POINTS{s.points.push(p);}}normalise(s,value);s.phase=value.clamp(0.,1.);}}
+            "shift"=>{if value.is_finite(){s.remember();let any=s.points.iter().any(|p|p.selected);for (i,p) in s.points.iter_mut().enumerate(){if p.selected||!any&&i==s.focus{p.time=(p.time+value).clamp(0.,1.);}}{let wanted=s.phase+value;normalise(s,wanted);};}}
+            "record-start"=>{s.remember();s.points.clear();s.recording=true;s.phase=0.;s.status="Grabando posición: arrastra el centro en la vista.".into();}
             "record-stop"=>{s.recording=false;if s.points.is_empty(){s.points=preset(&s.base,-1);}else if s.points.len()==1{let mut p=s.points[0].clone();p.time=1.;s.points.push(p);}{let wanted=s.phase;normalise(s,wanted);};s.status="Grabación lista. Puedes ajustar los puntos o aplicar.".into();}
             "save-preset"=>{let name=text.trim().chars().take(64).collect::<String>();if !name.is_empty()&&s.points.len()>=2{
                 self.prefs.shis_animation_presets.insert(name.clone(),s.points.iter().map(|p|[p.time,p.x,p.y,p.zoom,p.rotation,p.opacity,p.ease as f32]).collect());
                 self.prefs.save(&self.host.dirs);s.status=format!("Preset guardado: {name}");
             }}
-            "load-preset"=>{if let Some(saved)=self.prefs.shis_animation_presets.get(text){let points:Vec<_>=saved.iter().take(MAX_POINTS).map(|a|clean(ShisAnimPoint{time:a[0],x:a[1],y:a[2],zoom:a[3],rotation:a[4],opacity:a[5],ease:a[6] as i32,selected:false})).collect();if points.len()>=2{s.points=points;normalise(s,0.);s.phase=0.;}}}
+            "load-preset"=>{if let Some(saved)=self.prefs.shis_animation_presets.get(text){let points:Vec<_>=saved.iter().take(MAX_POINTS).map(|a|clean(ShisAnimPoint{time:a[0],x:a[1],y:a[2],zoom:a[3],rotation:a[4],opacity:a[5],ease:a[6] as i32,selected:false})).collect();if points.len()>=2{s.remember();s.points=points;normalise(s,0.);s.phase=0.;}}}
             _=>{}
         }
     }

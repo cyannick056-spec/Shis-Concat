@@ -7,22 +7,26 @@ use concat_media::{DecodeOptions, Decoder, FrameSource};
 use concat_vision::stabilize::track::{Gray, Pyramid};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+#[path = "shis_focus_precision.rs"]
+mod focus_precision;
+use focus_precision::PrecisionTracker;
+
 const GRID: usize = 15;
 const MAX_SAMPLES: usize = 18000;
 type Point = (f32, f32);
 
 #[derive(Clone, Copy, Debug)]
 struct AnalysisConfig {
-    step: f64, max_side: u32, search: f32, confidence: f32, recover: f64, adapt: bool,
+    step: f64, max_side: u32, search: f32, confidence: f32, recover: f64, adapt: bool, focus: bool,
 }
 impl AnalysisConfig {
     fn from(opts: &ShisTrackOptions) -> Self {
-        let (hz, max_side) = match opts.precision.clamp(0,3) {
-            0 => (15.0, 960), 1 => (24.0, 1600), 2 => (30.0, 2160), _ => (30.0, 2560),
+        let (hz, max_side) = match opts.precision.clamp(0,4) {
+            0 => (15.0, 960), 1 => (24.0, 1600), 2 => (30.0, 2160), 3 => (30.0, 2560), _ => (60.0, 2560),
         };
         Self { step: 1.0/hz, max_side, search: opts.search.clamp(0.,100.)/100.,
             confidence: opts.confidence.clamp(0.,100.)/100.,
-            recover: f64::from(opts.recovery.clamp(0.15,2.0)), adapt: opts.adapt_size || opts.auto_zoom }
+            recover: f64::from(opts.recovery.clamp(0.15,2.0)), adapt: opts.adapt_size || opts.auto_zoom, focus: opts.precision==4 }
     }
 }
 struct TrackRequest {
@@ -31,7 +35,7 @@ struct TrackRequest {
 }
 #[derive(Clone, Debug)]
 struct Sample { at: f64, u: f64, v: f64, size: f64 }
-struct TrackResult { samples: Vec<Sample>, anchor: Sample, lost_at: Option<f64> }
+struct TrackResult { samples: Vec<Sample>, anchor: Sample, lost_at: Option<f64>, focus:bool, missed:usize }
 
 fn dist(a: Point, b: Point) -> f32 {
     (a.0 - b.0).hypot(a.1 - b.1)
@@ -277,15 +281,60 @@ impl Tracker {
     }
 }
 
+
+enum TrackFrame { Gray(Gray), Rgb{pixels:Vec<u8>,width:usize,height:usize} }
+impl TrackFrame{
+    fn from_frame(frame:Frame,focus:bool)->Self{
+        if !focus{return Self::Gray(Gray::of_frame(&frame));}
+        let (width,height)=(frame.width() as usize,frame.height() as usize);
+        let pixels=if frame.bytes_per_pixel()==4{frame.into_pixels()}else{frame.pixels().chunks_exact(8).flat_map(|p|[p[1],p[3],p[5],p[7]]).collect()};
+        Self::Rgb{pixels,width,height}
+    }
+}
+enum TrackEngine{
+    Flow(Tracker),
+    Focus{tracker:PrecisionTracker,last_good:f64,width:f32,height:f32,config:AnalysisConfig},
+}
+impl TrackEngine{
+    fn new(req:&TrackRequest,frame:&TrackFrame,at:f64)->Result<(Self,Sample),String>{
+        match frame{
+            TrackFrame::Gray(gray)=>{let (t,s)=Tracker::new(req,gray.clone(),at)?;Ok((Self::Flow(t),s))}
+            TrackFrame::Rgb{pixels,width,height}=>{
+                let (w,h)=(*width as f32,*height as f32);
+                let center=(req.center[0] as f32*w,req.center[1] as f32*h);
+                let half=((req.half[0] as f32*w).clamp(2.,(w*0.30).max(2.)),(req.half[1] as f32*h).clamp(2.,(h*0.30).max(2.)));
+                let tracker=PrecisionTracker::new(pixels,*width,*height,center,half).ok_or("No se pudo preparar el patrón RGB. Marca un detalle distinguible.")?;
+                let p=tracker.center();let s=Sample{at,u:f64::from(p.0/w),v:f64::from(p.1/h),size:1.};
+                Ok((Self::Focus{tracker,last_good:at,width:w,height:h,config:req.config},s))
+            }
+        }
+    }
+    fn last_good(&self)->f64{match self{Self::Flow(t)=>t.last_good,Self::Focus{last_good,..}=>*last_good}}
+    fn push(&mut self,at:f64,frame:TrackFrame)->Option<Sample>{
+        match (self,frame){
+            (Self::Flow(t),TrackFrame::Gray(gray))=>t.push(at,gray),
+            (Self::Focus{tracker,last_good,width,height,config},TrackFrame::Rgb{pixels,..})=>{
+                let elapsed=(at-*last_good).abs().max(config.step);
+                let radius=((12.+config.search*55.)*((*width).max(*height)/1280.).clamp(0.75,2.)+elapsed as f32*45.).clamp(12.,140.) as i32;
+                let (p,scale)=tracker.locate(&pixels,radius,config.confidence,config.adapt)?;
+                *last_good=at;Some(Sample{at,u:f64::from(p.0 / *width),v:f64::from(p.1 / *height),size:f64::from(scale)})
+            }
+            _=>None,
+        }
+    }
+}
+
 fn track(req:&TrackRequest,cancelled:&AtomicBool,report:&mut dyn FnMut(f32))->Result<TrackResult,String>{
     let check=||if cancelled.load(Ordering::Relaxed){Err("cancelled".to_owned())}else{Ok(())};
     let mut decoder=open_at(&req.path,req.size,req.config.max_side,req.anchor)?;
     let (anchor_at,anchor_frame)=read_anchor(&mut decoder,req.anchor,&check)?;
-    let (mut forward,anchor)=Tracker::new(req,Gray::of_frame(&anchor_frame),anchor_at)?;
-    let (mut backward,_)=Tracker::new(req,Gray::of_frame(&anchor_frame),anchor_at)?;
+    let anchor_frame=TrackFrame::from_frame(anchor_frame,req.config.focus);
+    let (mut forward,anchor)=TrackEngine::new(req,&anchor_frame,anchor_at)?;
+    let (mut backward,_)=TrackEngine::new(req,&anchor_frame,anchor_at)?;
     drop(anchor_frame);
     let mut samples=vec![anchor.clone()];
     let mut lost_at=None;
+    let mut missed=0usize;
     let step=req.config.step;
     let total=(req.to-req.from).max(0.01);
     let mut next_progress=0.05;
@@ -302,19 +351,19 @@ fn track(req:&TrackRequest,cancelled:&AtomicBool,report:&mut dyn FnMut(f32))->Re
         if at>req.to+0.01 {break;}
         if at+step*0.35<due || at<=last+0.001 {continue;}
         last=at; while due<=at+step*0.35 {due+=step;}
-        if let Some(sample)=forward.push(at,Gray::of_frame(&frame)){samples.push(sample);}
-        else if at-forward.last_good>req.config.recover{lost_at=Some(forward.last_good);break;}
+        if let Some(sample)=forward.push(at,TrackFrame::from_frame(frame,req.config.focus)){samples.push(sample);}
+        else {missed+=1;if at-forward.last_good()>req.config.recover{lost_at=Some(forward.last_good());break;}}
         progress(at-anchor_at);
         if samples.len()>=MAX_SAMPLES {lost_at=Some(at);break;}
     }
     drop(decoder);
-    if req.to-forward.last_good>req.config.recover.max(step*3.) {lost_at=Some(forward.last_good);}
+    if req.to-forward.last_good()>req.config.recover.max(step*3.) {lost_at=Some(forward.last_good());}
     // Short reverse windows bound memory at full-HD/1440p: never hoard
     // seconds of raw frames alongside the editor on an 8 GB machine.
     let mut right=anchor_at;
     let mut last_reverse=anchor_at;
     let mut reverse_lost=false;
-    let window_seconds=if req.config.max_side>=1600 {0.34} else {0.70};
+    let window_seconds=if req.config.focus {0.10} else if req.config.max_side>=1600 {0.34} else {0.70};
     while right>req.from+0.01 && samples.len()<MAX_SAMPLES && !reverse_lost {
         check()?;
         let left=(right-window_seconds).max(req.from);
@@ -329,24 +378,24 @@ fn track(req:&TrackRequest,cancelled:&AtomicBool,report:&mut dyn FnMut(f32))->Re
             if at>=right-0.001 {break;}
             if at+0.005<left || at+step*0.35<due || at<=last+0.001 {continue;}
             last=at; while due<=at+step*0.35 {due+=step;}
-            window.push((at,Gray::of_frame(&frame)));
+            window.push((at,TrackFrame::from_frame(frame,req.config.focus)));
         }
-        for (at,gray) in window.into_iter().rev(){
+        for (at,frame) in window.into_iter().rev(){
             check()?;
             if last_reverse-at<step*0.35 {continue;}
             last_reverse=at;
-            if let Some(sample)=backward.push(at,gray){samples.push(sample);}
-            else if backward.last_good-at>req.config.recover{lost_at=Some(backward.last_good);reverse_lost=true;break;}
+            if let Some(sample)=backward.push(at,frame){samples.push(sample);}
+            else {missed+=1;if backward.last_good()-at>req.config.recover{lost_at=Some(backward.last_good());reverse_lost=true;break;}}
             if samples.len()>=MAX_SAMPLES {lost_at=Some(at);break;}
         }
         right=left;
         progress((req.to-anchor_at).max(0.)+(anchor_at-right));
     }
-    if backward.last_good-req.from>req.config.recover.max(step*3.){lost_at=Some(backward.last_good);}
+    if backward.last_good()-req.from>req.config.recover.max(step*3.){lost_at=Some(backward.last_good());}
     if samples.len()<2 {return Err("No hay suficientes puntos fiables. Prueba un cuadro algo más grande o un fotograma distinto.".into());}
     samples.sort_by(|a,b|a.at.total_cmp(&b.at));
     report(1.0);
-    Ok(TrackResult{samples,anchor,lost_at})
+    Ok(TrackResult{samples,anchor,lost_at,focus:req.config.focus,missed})
 }
 
 /// Offline symmetric smoothing: no intentional lag, with exact anchor
@@ -371,7 +420,9 @@ fn smooth_one(result:&TrackResult, i:usize, amount:f32)->Sample {
             previous=a.at;
         }
     }
-    Sample{at:b.at,u:u/sum,v:v/sum,size:size/sum}
+    let (mut u,mut v)=(u/sum,v/sum);
+    if result.focus {u=u.clamp(b.u-0.003,b.u+0.003);v=v.clamp(b.v-0.003,b.v+0.003);}
+    Sample{at:b.at,u,v,size:size/sum}
 }
 fn sample_at(result:&TrackResult, at:f64, amount:f32)->Sample {
     let n=result.samples.len();
@@ -413,8 +464,8 @@ impl CameraMap {
         let req_y=(sin.abs()*self.aspect+cos.abs())/2.;
         let min_zoom=(2.*req_x/self.fit_w).max(2.*req_y/self.fit_h);
         let adaptive=if opts.auto_zoom {1./sample.size.clamp(0.67,1.5)} else {1.};
-        let mut zoom=(f64::from(opts.zoom)*adaptive).clamp(0.05,8.);
-        if opts.cover {zoom=zoom.max(min_zoom).min(8.);}
+        let mut zoom=(f64::from(opts.zoom)*adaptive).clamp(0.05,16.);
+        if opts.cover {zoom=zoom.max(min_zoom).min(16.);}
         let (px,py)=self.project(sample,zoom);
         let (ax,ay)=self.project(anchor,zoom);
         let mut x=f64::from(opts.focus_x)-0.5-if opts.follow_x {px}else{ax};
@@ -427,7 +478,7 @@ impl CameraMap {
             let lx=lx.clamp(-max_x,max_x);let ly=ly.clamp(-max_y,max_y);
             x=lx*cos-ly*sin/self.aspect;y=lx*sin*self.aspect+ly*cos;
         }
-        (x.clamp(-3.,3.),y.clamp(-3.,3.),zoom)
+        (x.clamp(-8.,8.),y.clamp(-8.,8.),zoom)
     }
 }
 
@@ -460,9 +511,9 @@ pub(super) struct TrackSetup {
 }
 fn initial_options(prefs:&crate::prefs::ShisTrackingPrefs, zoom:f64)->ShisTrackOptions {
     ShisTrackOptions {
-        target_u:0.5,target_v:0.5,half_x:0.,half_y:0.,zoom:zoom.clamp(0.05,8.) as f32,
+        target_u:0.5,target_v:0.5,half_x:0.,half_y:0.,zoom:zoom.clamp(0.05,16.) as f32,
         focus_x:prefs.focus_x.clamp(0.0,1.0),focus_y:prefs.focus_y.clamp(0.0,1.0),
-        smoothing:prefs.smoothing.clamp(0.,100.),precision:prefs.precision.clamp(0,3),
+        smoothing:prefs.smoothing.clamp(0.,100.),precision:prefs.precision.clamp(0,4),
         search:prefs.search.clamp(0.,100.),confidence:prefs.confidence.clamp(0.,100.),
         recovery:prefs.recovery.clamp(0.15,2.0),range:prefs.range.clamp(0,2),
         adapt_size:prefs.adapt_size,auto_zoom:prefs.auto_zoom,cover:prefs.cover,
@@ -475,7 +526,7 @@ fn has_camera_keys(clip:&Item)->bool {
 fn valid_options(opts:&ShisTrackOptions)->bool {
     [opts.target_u,opts.target_v,opts.half_x,opts.half_y,opts.zoom,opts.focus_x,opts.focus_y,
         opts.smoothing,opts.search,opts.confidence,opts.recovery].iter().all(|v|v.is_finite())
-    && opts.half_x>0. && opts.half_y>0. && (0.05..=8.).contains(&opts.zoom)
+    && opts.half_x>0. && opts.half_y>0. && (0.05..=16.).contains(&opts.zoom)
     && (0.0..=1.0).contains(&opts.focus_x) && (0.0..=1.0).contains(&opts.focus_y)
     && (opts.follow_x || opts.follow_y)
 }
@@ -566,7 +617,7 @@ impl Studio {
         let request=TrackRequest{
             path:s.path.clone(),size:s.size,from,anchor,to,
             center:[f64::from(opts.target_u),f64::from(opts.target_v)],
-            half:[f64::from(opts.half_x).clamp(0.001,0.29),f64::from(opts.half_y).clamp(0.001,0.29)],
+            half:[f64::from(opts.half_x).clamp(0.0001,0.29),f64::from(opts.half_y).clamp(0.0001,0.29)],
             config:AnalysisConfig::from(&opts),
         };
         let token=s.token;
@@ -589,7 +640,7 @@ impl Studio {
             let Some(s)=studio.shis_track_setup.as_mut().filter(|s|s.token==token) else{return;};
             if cancelled.load(Ordering::Relaxed){s.status="Análisis cancelado. Puedes cambiar el objetivo o intentarlo otra vez.".into();s.progress=0.;return;}
             match result {
-                Ok(r)=>{s.progress=1.;s.status=if r.lost_at.is_some(){"Seguimiento parcial: el objetivo se perdió. Revisa el intervalo antes de aplicar.".into()}else{"Análisis listo. Revisa el encuadre y aplica cuando te guste.".into()};s.result=Some(r);}
+                Ok(r)=>{s.progress=1.;s.status=if r.lost_at.is_some(){format!("Seguimiento parcial: se perdió el objetivo ({} muestras dudosas). Revisa el intervalo.",r.missed)}else if r.missed>0{format!("Análisis listo. {} muestras dudosas se interpolaron; revisa los saltos antes de aplicar.",r.missed)}else{"Análisis listo. Todas las muestras fueron aceptadas; revisa el encuadre.".into()};s.result=Some(r);}
                 Err(e)=>{s.progress=0.;s.status=format!("No se pudo seguir el objetivo: {e}");}
             }
         });
