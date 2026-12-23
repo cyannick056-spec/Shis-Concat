@@ -69,6 +69,8 @@ impl Studio {
         self.publish_dock(app, models);
         self.publish_shis_tools(app);
         self.publish_shis_tracking(app);
+        self.publish_shis_animation(app);
+        self.publish_shis_fish(app);
     }
 
     /// The bin's cards and nothing else: what the scrub copies' progress

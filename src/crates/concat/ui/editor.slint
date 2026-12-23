@@ -47,6 +47,20 @@ export struct ShisToolData {
     demo: int,
 }
 /// A user-owned tracking configuration. The rectangle is in original source coordinates.
+export struct ShisAnimPoint {
+    time: float, x: float, y: float, zoom: float, rotation: float, opacity: float, ease: int, selected: bool,
+}
+export struct ShisAnimData {
+    open: bool, name: string, status: string, duration: float, aspect: float, fit-w: float, fit-h: float,
+    image: image, loading: bool, existing: bool, trajectory: string, points: [ShisAnimPoint], focused: int, presets: [string],
+    recording: bool,
+}
+export struct ShisFishVoice {
+    id: string, name: string, detail: string, favourite: bool,
+}
+export struct ShisFishData {
+    open: bool, busy: bool, status: string, voices: [ShisFishVoice], path: string, favourite-list: [ShisFishVoice],
+}
 export struct ShisTrackOptions {
     target-u: float, target-v: float, half-x: float, half-y: float,
     zoom: float, focus-x: float, focus-y: float,
@@ -68,6 +82,19 @@ export struct ShisTrackData {
 }
 export global Editor {
     in-out property <ShisTrackData> shis-track-data;
+    in-out property <ShisAnimData> shis-animation-data;
+    in-out property <ShisAnimPoint> shis-animation-current;
+    in-out property <ShisFishData> shis-fish-data;
+    callback shis-animation-open();
+    callback shis-simplify-tracking(tolerance: float);
+    callback shis-animation-action(action: string, index: int, value: float, text: string);
+    callback shis-animation-change(point: ShisAnimPoint);
+    callback shis-animation-scrub(phase: float);
+    callback shis-animation-record(phase: float, x: float, y: float);
+    callback shis-fish-open();
+    callback shis-fish-search(key: string, query: string);
+    callback shis-fish-generate(key: string, voice: string, text: string, paid: bool, speed: float);
+    callback shis-fish-action(action: string, id: string, name: string);
     callback shis-track-frame(seconds: float);
     callback shis-track-analyse(options: ShisTrackOptions);
     callback shis-track-apply(options: ShisTrackOptions);
@@ -107,6 +134,9 @@ export global Editor {
     /// A seat's dropdown was used: show this view in this seat, and leave
     /// every other seat alone.
     callback dock-set(seat: int, kind: PaneKind);
+    callback dock-tab-add(seat: int, kind: PaneKind);
+    callback dock-tab-select(seat: int, kind: PaneKind);
+    callback dock-tab-close(seat: int, kind: PaneKind);
     /// The window's add-panel list was used. Where it lands is the layout's
     /// business, not the caller's — see `dock-add` in main.rs.
     callback dock-add(kind: PaneKind);

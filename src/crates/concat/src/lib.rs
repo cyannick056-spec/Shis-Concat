@@ -921,6 +921,24 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     editor.on_shis_toolbar_edit(on_window!(|state, operation: SharedString, value: SharedString, at: i32| {
         state.shis_toolbar_edit(operation.as_str(), value.as_str(), at);
     }));
+    editor.on_shis_animation_open(on_window!(|state|{state.open_shis_animation(None);}));
+    editor.on_shis_animation_action(on_window!(|state,action:SharedString,index:i32,value:f32,text:SharedString|{
+        state.shis_animation_action(action.as_str(),index,value,text.as_str());
+    }));
+    editor.on_shis_animation_change(on_window!(|state,point:ShisAnimPoint|{state.shis_animation_change(point);}));
+    editor.on_shis_animation_scrub(move|phase:f32|{
+        Shell::with(|shell,app|shell.studio.borrow_mut().shis_animation_scrub(&app,phase));
+    });
+    editor.on_shis_animation_record(move|phase:f32,x:f32,y:f32|{
+        Shell::with(|shell,app|shell.studio.borrow_mut().shis_animation_record(&app,phase,x,y));
+    });
+    editor.on_shis_simplify_tracking(on_window!(|state,tolerance:f32|{state.shis_simplify_tracking_keys(tolerance);}));
+    editor.on_shis_fish_open(on_window!(|state|{state.open_shis_fish();}));
+    editor.on_shis_fish_search(on_window!(|state,key:SharedString,query:SharedString|{state.shis_fish_search(key.to_string(),query.to_string());}));
+    editor.on_shis_fish_generate(on_window!(|state,key:SharedString,voice:SharedString,text:SharedString,paid:bool,speed:f32|{
+        state.shis_fish_generate(key.to_string(),voice.to_string(),text.to_string(),paid,speed);
+    }));
+    editor.on_shis_fish_action(on_window!(|state,action:SharedString,id:SharedString,name:SharedString|{state.shis_fish_action(action.as_str(),id.as_str(),name.as_str());}));
     editor.on_shis_track_frame(on_window!(|state, seconds: f32| { state.shis_track_frame(seconds); }));
     editor.on_shis_track_analyse(on_window!(|state, options: ShisTrackOptions| { state.shis_track_analyse(options); }));
     editor.on_shis_track_apply(on_window!(|state, options: ShisTrackOptions| { state.shis_track_apply(options); }));
@@ -1030,64 +1048,51 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     // These three can put Text to speech in the dock or take it out, which
     // opens or puts away the tool itself, so the whole window is published
     // and not the seats alone.
-    editor.on_dock_set(on_window!(|state, seat: i32, kind: PaneKind| {
-        let Some(path) = state.dock.leaf_path(seat.max(0) as usize) else {
-            return;
-        };
-        if let Dock::Leaf(held) = state.dock.at_mut(&path) {
-            *held = kind;
+    editor.on_dock_set(on_window!(|state, seat:i32,kind:PaneKind|{
+        if let Some(path)=state.dock.leaf_path(seat.max(0) as usize){state.dock.switch_view(&path,kind);}
+        state.speech_from_dock();state.remember_layout_soon();
+    }));
+    editor.on_dock_tab_add(on_window!(|state,seat:i32,kind:PaneKind|{
+        if let Some(path)=state.dock.leaf_path(seat.max(0) as usize){state.dock.add_tab(&path,kind);}
+        state.speech_from_dock();state.remember_layout_soon();
+    }));
+    editor.on_dock_tab_select(on_window!(|state,seat:i32,kind:PaneKind|{
+        if let Some(path)=state.dock.leaf_path(seat.max(0) as usize){state.dock.select_tab(&path,kind);}
+        state.speech_from_dock();state.remember_layout_soon();
+    }));
+    editor.on_dock_tab_close(on_window!(|state,seat:i32,kind:PaneKind|{
+        if let Some(path)=state.dock.leaf_path(seat.max(0) as usize){
+            state.dock.close_view(&path,kind);
+        }
+        state.speech_from_dock();state.remember_layout_soon();
+    }));
+    editor.on_dock_dropped(on_dock!(|state,from:i32,onto:i32,side:DockSide|{
+        if state.prefs.shis_layout_locked || from==onto{return;}
+        let (Some(from_path),Some(onto_path))=(state.dock.leaf_path(from.max(0) as usize),state.dock.leaf_path(onto.max(0) as usize)) else{return;};
+        let taken=state.dock.at(&from_path).clone();
+        if side==DockSide::Centre {
+            let displaced=state.dock.at(&onto_path).clone();
+            *state.dock.at_mut(&from_path)=displaced;
+            *state.dock.at_mut(&onto_path)=taken;
+        } else {
+            state.dock.split_node(&onto_path,taken,side);
+            state.dock.remove_leaf(&from_path);
         }
         state.speech_from_dock();
-        state.remember_layout_soon();
     }));
-    editor.on_dock_dropped(on_dock!(|state, from: i32, onto: i32, side: DockSide| {
-        if state.prefs.shis_layout_locked { return; }
-        let (from, onto) = (from.max(0) as usize, onto.max(0) as usize);
-        if from == onto {
-            return;
+    editor.on_dock_add(on_window!(|state,kind:PaneKind|{
+        show_pane(&mut state,kind);
+        state.speech_from_dock();state.remember_layout_soon();
+    }));
+    editor.on_key_mark_opened(on_window!(|state|{
+        show_pane(&mut state,PaneKind::Keyframes);
+        state.speech_from_dock();state.remember_layout_soon();
+    }));
+    editor.on_dock_remove(on_window!(|state,seat:i32|{
+        if let Some(path)=state.dock.leaf_path(seat.max(0) as usize){
+            if let Some(kind)=state.dock.active_at(&path){state.dock.close_view(&path,kind);}
         }
-        let (Some(taken), Some(displaced)) = (state.dock.kind_at(from), state.dock.kind_at(onto))
-        else {
-            return;
-        };
-        if side == DockSide::Centre {
-            for (index, kind) in [(from, displaced), (onto, taken)] {
-                let Some(path) = state.dock.leaf_path(index) else {
-                    continue;
-                };
-                if let Dock::Leaf(held) = state.dock.at_mut(&path) {
-                    *held = kind;
-                }
-            }
-            return;
-        }
-        let (Some(onto_path), Some(from_path)) =
-            (state.dock.leaf_path(onto), state.dock.leaf_path(from))
-        else {
-            return;
-        };
-        state.dock.split_leaf(&onto_path, taken, side);
-        state.dock.remove_leaf(&from_path);
-    }));
-    editor.on_dock_add(on_window!(|state, kind: PaneKind| {
-        add_pane(&mut state, kind);
-        state.speech_from_dock();
-        state.remember_layout_soon();
-    }));
-    // Not in the compact dock: there the two seats are the monitor and
-    // the timeline, and a third would squeeze both.
-    editor.on_key_mark_opened(on_dock!(|state| {
-        if !state.compact && !state.dock.contains(PaneKind::Keyframes) {
-            add_pane(&mut state, PaneKind::Keyframes);
-        }
-    }));
-    editor.on_dock_remove(on_window!(|state, seat: i32| {
-        let Some(path) = state.dock.leaf_path(seat.max(0) as usize) else {
-            return;
-        };
-        state.dock.remove_leaf(&path);
-        state.speech_from_dock();
-        state.remember_layout_soon();
+        state.speech_from_dock();state.remember_layout_soon();
     }));
     editor.on_divider_pressed(on_dock!(|state, index: i32| {
         if state.prefs.shis_layout_locked { return; }
@@ -2152,6 +2157,15 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
             }
 
             // ── dispatch ──
+            if app.global::<Editor>().get_shis_animation_data().open || app.global::<Editor>().get_shis_fish_data().open {
+                if chord.as_deref()==Some("escape") {
+                    let mut state=shell.studio.borrow_mut();
+                    if app.global::<Editor>().get_shis_animation_data().open {state.shis_animation_action("close",0,0.,"");}
+                    else if !app.global::<Editor>().get_shis_fish_data().busy {state.shis_fish_action("close","","");}
+                    state.publish(&app,&shell.models);
+                }
+                handled=true;return;
+            }
             if app.global::<Editor>().get_shis_track_data().open {
                 if chord.as_deref()==Some("escape") && !app.global::<Editor>().get_shis_track_data().busy {
                     let mut state=shell.studio.borrow_mut(); state.shis_track_control("close"); state.publish(&app,&shell.models);
@@ -3331,7 +3345,19 @@ fn sync_full_screen(app: &App, studio: &mut Studio) {
 
 /// Adds a pane of `kind` beside the largest seat: to its right when that
 /// seat is wide enough to halve across, else below it.
-pub(crate) fn add_pane(state: &mut Studio, kind: PaneKind) {
+pub(crate) /// Reveal a panel in its existing tab, or restore it without changing the sequence.
+fn show_pane(state:&mut Studio,kind:PaneKind){
+    if let Some(path)=state.dock.path_of(kind){state.dock.select_tab(&path,kind);return;}
+    if kind==PaneKind::Timeline {
+        let old=std::mem::replace(&mut state.dock,Dock::Leaf(PaneKind::Timeline));
+        state.dock=Dock::Split{columns:false,ratio:0.60,first:Box::new(old),second:Dock::leaf(PaneKind::Timeline)};
+    } else if matches!(kind,PaneKind::Keyframes|PaneKind::Speech) {
+        if let Some(path)=state.dock.path_of(PaneKind::Timeline){state.dock.add_tab(&path,kind);return;}
+        add_pane(state,kind);
+    } else {add_pane(state,kind);}
+}
+
+fn add_pane(state: &mut Studio, kind: PaneKind) {
     let seats = state.dock_layout().seats;
     let Some(biggest) = seats
         .iter()
@@ -3380,6 +3406,11 @@ fn shis_workspace_action(state: &mut Studio, action: &str) -> Option<i32> {
         "shis-ui-toolbar" => state.shis_toolbar_edit("open", "", 0),
         "shis-ui-layouts" => shis_view_page(state, 3),
         "shis-ui-panels" => shis_view_page(state, 4),
+        "shis-ui-animation" => state.open_shis_animation(None),
+        "shis-ui-fish" => state.open_shis_fish(),
+        "shis-ui-autoplay-effects" => {state.prefs.shis_no_autoplay_effects=!state.prefs.shis_no_autoplay_effects;state.prefs.save(&state.host.dirs);}
+        "shis-ui-show-timeline" => {show_pane(state,PaneKind::Timeline);state.speech_from_dock();state.remember_layout_soon();}
+        "shis-ui-show-keyframes" => {show_pane(state,PaneKind::Keyframes);state.speech_from_dock();state.remember_layout_soon();}
         "shis-ui-guides" => {
             state.prefs.shis_layout_guides = !state.prefs.shis_layout_guides;
             state.prefs.save(&state.host.dirs);
@@ -3470,14 +3501,13 @@ fn shis_workspace_action(state: &mut Studio, action: &str) -> Option<i32> {
                 // Never leave an empty workspace. The page stays available
                 // to put any hidden panel back.
                 while let Some(path) = state.dock.path_of(kind) {
-                    if path.is_empty() {
+                    if !state.dock.close_view(&path,kind) {
                         state.notify("Deja al menos un panel visible.", true);
                         break;
                     }
-                    state.dock.remove_leaf(&path);
                 }
             } else {
-                add_pane(state, kind);
+                show_pane(state, kind);
             }
             state.speech_from_dock();
             state.divider_press = None;

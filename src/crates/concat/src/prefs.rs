@@ -389,6 +389,11 @@ pub struct Preferences {
     pub shis_toolbar_icon_size: u8,
     pub shis_attribute_presets: BTreeMap<String, ShisAttributePreset>,
     pub shis_tracking: ShisTrackingPrefs,
+    pub shis_no_autoplay_effects: bool,
+    /// User-authored keypoint presets, stored as [time,x,y,zoom,rotation,opacity,ease].
+    pub shis_animation_presets: BTreeMap<String,Vec<[f32;7]>>,
+    /// Only public voice IDs and names are saved; Fish Audio API keys are never stored.
+    pub shis_fish_favourites: BTreeMap<String,String>,
     /// The dark theme. `None` is the app's default, which is dark.
     pub dark: Option<bool>,
     /// The parent folder of the last project created successfully.

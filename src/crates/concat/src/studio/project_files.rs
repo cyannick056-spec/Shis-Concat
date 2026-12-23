@@ -429,6 +429,8 @@ impl Studio {
         self.picking = None;
         self.shis_caption_pick = false;
         self.shis_caption_drag = None;
+        self.shis_animation=None;
+        self.shis_fish=None;
         self.shis_cancel_track();
         self.shis_track_job = None;
         self.shis_locked_clips.clear();

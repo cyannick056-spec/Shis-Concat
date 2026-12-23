@@ -1086,6 +1086,11 @@ jobs:
           Analyse first; review individual frames and adjust framing before applying.
           Tracking generates editable position and optional zoom keyframes as one undo step.
           Partial tracking is explicitly shown; cancelling never applies keyframes.
+          View > Show timeline restores a closed timeline, without creating a sequence.
+          Use the upper tool-tab + to group Keyframes, Timeline, Speech or other panels.
+          Right-click a clip > Shis Animation Studio to preview and create editable motion.
+          View > Fish Audio uses your own API key; it is not saved and the service may charge.
+          View > Reproduce when applying effects controls automatic review.
           This portable build is unsigned and shares Concat's project
           and preference format. Close the official editor first.
           Source: https://github.com/cyannick056-spec/Shis-Concat/tree/shis/studio-effects-0.2.14
@@ -1093,6 +1098,6 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Shis-Concat-0.2.14-Tracking-Studio-Windows-x64-Portable
+          name: Shis-Concat-0.2.14-Animation-Fish-Tabs-Windows-x64-Portable
           path: stage/Concat-*-windows-x86_64/*
           if-no-files-found: error

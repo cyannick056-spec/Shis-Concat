@@ -503,6 +503,8 @@ impl Studio {
             self.notify(&t("studio.stillHasNoSound"), true);
             return;
         }
+        // Record only the chains actually changed; failed or duplicate applications must not start playback.
+        let before:Vec<_>=ids.iter().filter_map(|id|self.clip(id).map(|clip|(id.clone(),doc_view::chain(if video {&clip.effects}else{&clip.filters}).len()))).collect();
         let mut commands: Vec<Command> = ids
             .iter()
             .filter_map(|clip_id| {
@@ -540,6 +542,16 @@ impl Studio {
             _ => Command::Batch { commands },
         };
         self.apply(command);
+        if !self.prefs.shis_no_autoplay_effects && self.source.is_none() {
+            let landing=before.iter().filter_map(|(id,len)|{
+                let clip=self.clip(id)?;
+                (doc_view::chain(if video {&clip.effects}else{&clip.filters}).len()>*len).then(||doc_view::start_s(clip) as f32)
+            }).min_by(|a,b| (a-self.playhead).abs().total_cmp(&(b-self.playhead).abs()));
+            if let Some(at)=landing{
+                self.pause();self.end_audition();self.seek(at);
+                if !self.playing{self.play_toggle();}
+            }
+        }
         // Show it: the applied chain is where the knobs are, and a card
         // that did something with no visible result reads as a card that
         // did nothing.

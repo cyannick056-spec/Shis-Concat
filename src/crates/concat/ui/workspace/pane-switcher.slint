@@ -431,6 +431,7 @@ export component PaneSwitcher inherits Rectangle {
 // manager places a new window.
 export component AddPaneButton inherits Rectangle {
     callback added(kind: PaneKind);
+    in property <bool> as-tab: false;
 
     property <length> menu-w: 168px;
     /// Six view rows and the surface's padding; held to the room under the
@@ -449,7 +450,7 @@ export component AddPaneButton inherits Rectangle {
     Icon {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        glyph: Glyph.slot;
+        glyph: root.as-tab ? Glyph.plus : Glyph.slot;
         size: 14px;
         tint: touch.has-hover ? Theme.fg : Theme.fg-muted;
     }
@@ -460,7 +461,7 @@ export component AddPaneButton inherits Rectangle {
     }
 
     Tip {
-        text: I18n.t("paneSwitcher.addAPanel");
+        text: root.as-tab ? "Añadir herramienta como pestaña" : I18n.t("paneSwitcher.addAPanel");
         active: touch.has-hover;
     }
 

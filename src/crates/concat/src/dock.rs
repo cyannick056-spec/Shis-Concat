@@ -15,9 +15,12 @@ pub const SEAT_MIN_GRAB: f32 = 64.0;
 /// The gutter between the halves of a split, and the margin round the lot.
 pub const SEAT_GAP: f32 = 8.0;
 
+#[derive(Clone)]
 pub enum Dock {
     /// One view, filling its box.
     Leaf(PaneKind),
+    /// Several tools share a seat. The active tool is separate from the project's sequence tabs.
+    Tabs { panes: Vec<PaneKind>, active: PaneKind },
     /// Two nodes and the gutter between them. `columns` means side by side,
     /// which is a vertical gutter dragged left and right; `ratio` is the share
     /// of the usable extent — the box less the gutter — that the first takes.
@@ -77,7 +80,7 @@ impl Dock {
     pub fn leaf_path(&self, index: usize) -> Option<Vec<bool>> {
         fn walk(node: &Dock, want: usize, seen: &mut usize, path: &mut Vec<bool>) -> bool {
             match node {
-                Dock::Leaf(_) => {
+                Dock::Leaf(_) | Dock::Tabs { .. } => {
                     if *seen == want {
                         return true;
                     }
@@ -134,6 +137,7 @@ impl Dock {
     pub fn contains(&self, kind: PaneKind) -> bool {
         match self {
             Dock::Leaf(held) => *held == kind,
+            Dock::Tabs { panes, .. } => panes.contains(&kind),
             Dock::Split { first, second, .. } => first.contains(kind) || second.contains(kind),
         }
     }
@@ -142,6 +146,7 @@ impl Dock {
     pub fn path_of(&self, kind: PaneKind) -> Option<Vec<bool>> {
         match self {
             Dock::Leaf(held) => (*held == kind).then(Vec::new),
+            Dock::Tabs { panes, .. } => panes.contains(&kind).then(Vec::new),
             Dock::Split { first, second, .. } => {
                 let (step, mut path) = match first.path_of(kind) {
                     Some(path) => (false, path),
@@ -156,6 +161,7 @@ impl Dock {
     pub fn kind_at(&self, index: usize) -> Option<PaneKind> {
         match self.at(&self.leaf_path(index)?) {
             Dock::Leaf(kind) => Some(*kind),
+            Dock::Tabs { active, .. } => Some(*active),
             _ => None,
         }
     }
@@ -164,13 +170,18 @@ impl Dock {
     /// Half and half: the seat being split is the only thing that knows how
     /// much room there is, and half of it is the answer that needs no rule.
     pub fn split_leaf(&mut self, path: &[bool], kind: PaneKind, side: DockSide) {
+        self.split_node(path, Dock::Leaf(kind), side);
+    }
+
+    pub fn split_node(&mut self,path:&[bool], added:Dock, side:DockSide) {
         let node = self.at_mut(path);
-        let existing = Box::new(std::mem::replace(node, Dock::Leaf(kind)));
+        let existing = Box::new(std::mem::replace(node, Dock::Leaf(PaneKind::Media)));
+        let added = Box::new(added);
         let (columns, first, second) = match side {
-            DockSide::Left => (true, Dock::leaf(kind), existing),
-            DockSide::Right => (true, existing, Dock::leaf(kind)),
-            DockSide::Top => (false, Dock::leaf(kind), existing),
-            _ => (false, existing, Dock::leaf(kind)),
+            DockSide::Left => (true, added, existing),
+            DockSide::Right => (true, existing, added),
+            DockSide::Top => (false, added, existing),
+            _ => (false, existing, added),
         };
         *node = Dock::Split {
             columns,
@@ -180,6 +191,44 @@ impl Dock {
         };
     }
 
+    pub fn add_tab(&mut self,path:&[bool],kind:PaneKind){
+        let node=self.at_mut(path);
+        match node {
+            Dock::Leaf(old) if *old!=kind => {*node=Dock::Tabs{panes:vec![*old,kind],active:kind};}
+            Dock::Tabs{panes,active}=>{if !panes.contains(&kind){panes.push(kind);}*active=kind;}
+            _=>{}
+        }
+    }
+    pub fn select_tab(&mut self,path:&[bool],kind:PaneKind){
+        if let Dock::Tabs{panes,active}=self.at_mut(path){if panes.contains(&kind){*active=kind;}}
+    }
+    pub fn switch_view(&mut self,path:&[bool],kind:PaneKind){
+        match self.at_mut(path){
+            Dock::Leaf(held)=>*held=kind,
+            Dock::Tabs{panes,active}=>{
+                if !panes.contains(&kind){panes.push(kind);}
+                *active=kind;
+            }
+            _=>{}
+        }
+    }
+    pub fn close_view(&mut self,path:&[bool],kind:PaneKind)->bool{
+        if let Dock::Tabs{panes,active}=self.at_mut(path){
+            if let Some(i)=panes.iter().position(|p|*p==kind){
+                panes.remove(i);
+                if panes.len()==1{let last=panes[0];*self.at_mut(path)=Dock::Leaf(last);}
+                else if *active==kind{*active=panes[i.min(panes.len()-1)];}
+                return true;
+            }
+        }
+        if path.is_empty() || self.active_at(path)!=Some(kind){false}else{self.remove_leaf(path);true}
+    }
+    pub fn active_at(&self,path:&[bool])->Option<PaneKind>{
+        match self.at(path){Dock::Leaf(k)=>Some(*k),Dock::Tabs{active,..}=>Some(*active),_=>None}
+    }
+    pub fn active_contains(&self,kind:PaneKind)->bool{
+        match self{Dock::Leaf(k)=>*k==kind,Dock::Tabs{active,..}=>*active==kind,Dock::Split{first,second,..}=>first.active_contains(kind)||second.active_contains(kind)}
+    }
     /// Take a leaf out, and let its sibling take the space — the split it was
     /// half of stops existing. A path with nothing above it is the whole tree,
     /// which cannot be removed: a window with no seats has nowhere to put
@@ -221,6 +270,7 @@ pub fn alone(kind: PaneKind, width: f32, height: f32) -> DockLayout {
         out.seats.push(SeatBox {
             index: 0,
             kind,
+            tab_mask: pane_bit(kind),
             x: 0.0,
             y: 0.0,
             width,
@@ -235,10 +285,15 @@ pub fn lay_out(node: &Dock, (x, y, w, h): (f32, f32, f32, f32), out: &mut DockLa
         Dock::Leaf(kind) => out.seats.push(SeatBox {
             index: out.seats.len() as i32,
             kind: *kind,
+            tab_mask: pane_bit(*kind),
             x,
             y,
             width: w.max(0.0),
             height: h.max(0.0),
+        }),
+        Dock::Tabs {panes,active} => out.seats.push(SeatBox{
+            index:out.seats.len() as i32,kind:*active,tab_mask:panes.iter().fold(0,|mask,k|mask|pane_bit(*k)),
+            x,y,width:w.max(0.),height:h.max(0.),
         }),
         Dock::Split {
             columns,
@@ -324,6 +379,7 @@ pub fn default_dock() -> Dock {
 #[serde(rename_all = "camelCase")]
 pub enum SavedDock {
     Pane(String),
+    Tabs { panes: Vec<String>, active: String },
     Split {
         columns: bool,
         ratio: f32,
@@ -335,6 +391,8 @@ pub enum SavedDock {
 /// Deeper than any arrangement a person builds by hand; a file claiming
 /// more is not one Concat wrote.
 const SAVED_DEPTH: usize = 24;
+
+fn pane_bit(kind:PaneKind)->i32 {match kind {PaneKind::Timeline=>1,PaneKind::Keyframes=>2,PaneKind::Speech=>4,PaneKind::Media=>8,PaneKind::Preview=>16,PaneKind::Inspector=>32}}
 
 fn pane_name(kind: PaneKind) -> &'static str {
     match kind {
@@ -363,6 +421,7 @@ impl Dock {
     pub fn to_saved(&self) -> SavedDock {
         match self {
             Dock::Leaf(kind) => SavedDock::Pane(pane_name(*kind).to_owned()),
+            Dock::Tabs{panes,active}=>SavedDock::Tabs{panes:panes.iter().map(|k|pane_name(*k).to_owned()).collect(),active:pane_name(*active).to_owned()},
             Dock::Split {
                 columns,
                 ratio,
@@ -388,6 +447,13 @@ impl Dock {
             }
             Some(match saved {
                 SavedDock::Pane(name) => Dock::Leaf(pane_of(name)?),
+                SavedDock::Tabs{panes,active}=>{
+                    let mut kinds=Vec::new();
+                    for name in panes.iter().take(6){let kind=pane_of(name)?;if !kinds.contains(&kind){kinds.push(kind);}}
+                    if kinds.is_empty(){return None;}
+                    let active=pane_of(active).filter(|k|kinds.contains(k)).unwrap_or(kinds[0]);
+                    if kinds.len()==1{Dock::Leaf(kinds[0])}else{Dock::Tabs{panes:kinds,active}}
+                },
                 SavedDock::Split {
                     columns,
                     ratio,
@@ -498,6 +564,17 @@ pub fn nearest_row(heights: &[f32], y: f32) -> i32 {
 mod saved_tests {
     use super::*;
 
+    #[test]
+    fn grouped_tools_restore_and_close_without_losing_timeline(){
+        let mut dock=default_dock();let path=dock.path_of(PaneKind::Timeline).unwrap();
+        dock.add_tab(&path,PaneKind::Keyframes);
+        assert!(dock.contains(PaneKind::Timeline));
+        assert_eq!(dock.active_at(&path),Some(PaneKind::Keyframes));
+        let mut dock=Dock::from_saved(&dock.to_saved()).unwrap();
+        assert!(dock.close_view(&path,PaneKind::Keyframes));
+        assert!(dock.contains(PaneKind::Timeline));
+        assert_eq!(dock.active_at(&path),Some(PaneKind::Timeline));
+    }
     #[test]
     fn a_dock_comes_back_as_it_was_saved() {
         let saved = default_dock().to_saved();

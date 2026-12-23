@@ -287,10 +287,9 @@ impl Studio {
             crate::add_pane(self, PaneKind::Speech);
         } else if !self.speech.open
             && docked
-            && matches!(self.dock, crate::dock::Dock::Split { .. })
             && let Some(path) = self.dock.path_of(PaneKind::Speech)
         {
-            self.dock.remove_leaf(&path);
+            self.dock.close_view(&path,PaneKind::Speech);
         }
         self.speech_docked = self.dock.contains(PaneKind::Speech);
         if self.speech_docked != docked {

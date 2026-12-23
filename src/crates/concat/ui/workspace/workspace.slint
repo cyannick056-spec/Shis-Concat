@@ -5,6 +5,10 @@ import { Theme } from "../theme/theme.slint";
 import { Editor } from "../editor.slint";
 import { ColSplitter, RowSplitter } from "splitter.slint";
 import { Seat } from "seat.slint";
+import { Panes, PaneKind, AddPaneButton } from "pane-switcher.slint";
+import { Glyph, Icon } from "../icons.slint";
+import { Tip } from "../primitives/tooltip.slint";
+import { ScrollView } from "std-widgets.slint";
 
 // The editor shell: whatever arrangement of views the layout tree currently
 // describes, drawn out of the two lists Rust publishes.
@@ -29,6 +33,9 @@ export component Workspace inherits Rectangle {
 
     background: Theme.page;
 
+    property <[PaneKind]> tab-kinds: [PaneKind.timeline,PaneKind.keyframes,PaneKind.speech,PaneKind.media,PaneKind.preview,PaneKind.inspector];
+    property <[int]> tab-bits: [1,2,4,8,16,32];
+
     // The box, on the way up. `init` as well as the two `changed` handlers,
     // because a window that opens and is never resized still has to be laid
     // out once — and the first layout is exactly when nothing has changed yet.
@@ -36,17 +43,46 @@ export component Workspace inherits Rectangle {
     changed width => { Editor.workspace-resized(root.width, root.height); }
     changed height => { Editor.workspace-resized(root.width, root.height); }
 
-    for seat in Editor.seats: Seat {
-        x: seat.x;
-        y: seat.y;
-        width: seat.width;
-        height: seat.height;
-        kind: seat.kind;
-        index: seat.index;
-
-        picked(kind) => { Editor.dock-set(seat.index, kind); }
-        dropped-on(from, side) => { Editor.dock-dropped(from, seat.index, side); }
-        removed => { Editor.dock-remove(seat.index); }
+    for seat in Editor.seats: Rectangle {
+        x: seat.x; y: seat.y; width: seat.width; height: seat.height;
+        background: Theme.panel; border-radius: Theme.r; clip: true;
+        property <length> strip-height: Editor.preview-full ? 0px : 26px;
+        if !Editor.preview-full: Rectangle {
+            x: 0; y: 0; width: parent.width; height: 26px;
+            background: Theme.well;
+            ScrollView {
+                x: 0; y: 0; width: Math.max(0px,parent.width - 28px); height: 26px;
+                viewport-height: 26px;
+                viewport-width: Math.max(self.width, tabs-row.preferred-width);
+                tabs-row := HorizontalLayout {
+                    width: self.preferred-width; height: 26px; spacing: 2px;
+                    for kind[i] in root.tab-kinds: Rectangle {
+                        property <bool> present: Math.mod(Math.floor(seat.tab-mask / root.tab-bits[i]),2)==1;
+                        visible: self.present;
+                        width: self.present ? Math.min(160px, label.preferred-width + 27px) : 0px;
+                        height: 24px;
+                        background: seat.kind==kind ? Theme.field-active : (hover.has-hover ? Theme.field-hover : Colors.transparent);
+                        border-radius: Theme.r-sm;
+                        label := Text {text: Panes.label(kind);x: 7px;width: parent.width - 24px; color:seat.kind==kind?Theme.fg:Theme.fg-muted;vertical-alignment:center;overflow:elide;font-size:Theme.fs-sm;}
+                        hover := TouchArea {width: parent.width - 20px;mouse-cursor:pointer;clicked=>{Editor.dock-tab-select(seat.index,kind);}}
+                        if seat.kind==kind: Rectangle {x: 4px;y: parent.height - 2px;width: parent.width - 8px;height: 2px;background: Theme.accent;}
+                        if Editor.seats.length>1 || seat.tab-mask!=root.tab-bits[i]: Rectangle {
+                            x: parent.width - 20px; y: 2px; width: 18px; height:20px;
+                            Text {text:"×";color:Theme.fg-muted;horizontal-alignment:center;vertical-alignment:center;}
+                            TouchArea {mouse-cursor:pointer;clicked=>{Editor.dock-tab-close(seat.index,kind);}}
+                        }
+                    }
+                }
+            }
+            AddPaneButton {as-tab:true;x:parent.width - 26px;y:1px;added(kind)=>{Editor.dock-tab-add(seat.index,kind);} }
+        }
+        Seat {
+            x: 0; y: parent.strip-height; width: parent.width; height: Math.max(0px,parent.height - parent.strip-height);
+            kind: seat.kind; index: seat.index;
+            picked(kind) => { Editor.dock-set(seat.index, kind); }
+            dropped-on(from, side) => { Editor.dock-dropped(from, seat.index, side); }
+            removed => { Editor.dock-remove(seat.index); }
+        }
     }
 
     // Declared after the seats so a gutter is hit before the panes either side

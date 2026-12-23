@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { Theme } from "../theme/theme.slint";
+import { Glyph } from "../icons.slint";
+import { Editor, ShisAnimPoint, ShisAnimData } from "../editor.slint";
+import { Modal, Button } from "../primitives/modal.slint";
+import { Slider, ScrollView, CheckBox, LineEdit } from "std-widgets.slint";
+
+component AnimSlider inherits VerticalLayout {
+    in property <string> label;
+    in property <string> readout;
+    in property <float> minimum: 0;
+    in property <float> maximum: 1;
+    in property <float> amount;
+    in property <bool> enabled: true;
+    callback edited(float);
+    spacing: 2px;
+    HorizontalLayout {
+        Text {text:root.label;color:Theme.fg;font-size:Theme.fs-sm;horizontal-stretch:1;}
+        Text {text:root.readout;color:Theme.fg-muted;font-size:Theme.fs-sm;}
+    }
+    Slider {minimum:root.minimum;maximum:root.maximum;value:root.amount;enabled:root.enabled;changed(v)=>{root.edited(v);}}
+}
+export component ShisAnimationDialog inherits Modal {
+    open:true;
+    title:"Shis Animation Studio";
+    glyph:Glyph.keyframe;
+    surface-width:1060px;
+    surface-height:Math.min(780px,root.height - 12px);
+    closed=>{Editor.shis-animation-action("close",0,0,"");}
+    property <ShisAnimData> data:Editor.shis-animation-data;
+    property <ShisAnimPoint> current:Editor.shis-animation-current;
+    property <ShisAnimPoint> point:root.data.points.length>0 ? root.data.points[Math.max(0,Math.min(root.data.focused,root.data.points.length - 1))] : root.current;
+    property <float> phase:0;
+    property <bool> playing:false;
+    property <bool> recording:false;
+    property <bool> trajectory:true;
+    property <bool> replace:false;
+    property <float> record-x:0;
+    property <float> record-y:0;
+    property <string> preset-name:"";
+    property <float> tolerance:1.5;
+    function scrub(t:float){
+        root.phase=Math.max(0,Math.min(1,t));
+        Editor.shis-animation-scrub(root.phase);
+    }
+    function edit(field:int,v:float){
+        if (root.recording || root.data.points.length==0) { return; }
+        root.playing=false;
+        Editor.shis-animation-change({time:field==0?v:root.point.time,
+            x:field==1?v:root.point.x,y:field==2?v:root.point.y,
+            zoom:field==3?v:root.point.zoom,rotation:field==4?v:root.point.rotation,
+            opacity:field==5?v:root.point.opacity,ease:field==6?Math.round(v):root.point.ease,selected:root.point.selected});
+        root.scrub(field==0?v:root.point.time);
+    }
+    function set-position(x:float,y:float){
+        if (root.recording){root.record-x=x;root.record-y=y;}
+        else if(root.data.points.length>0){
+            root.playing=false;
+            Editor.shis-animation-change({time:root.point.time,x:x,y:y,zoom:root.point.zoom,rotation:root.point.rotation,opacity:root.point.opacity,ease:root.point.ease,selected:root.point.selected});
+            root.scrub(root.point.time);
+        }
+    }
+    Timer {
+        interval:50ms;running:root.playing || root.recording;
+        triggered=>{
+            root.phase=Math.min(1,root.phase+Math.max(0.05/Math.max(0.05,root.data.duration),root.recording?1.0/590.0:0));
+            if(root.recording){Editor.shis-animation-record(root.phase,root.record-x,root.record-y);}
+            else{Editor.shis-animation-scrub(root.phase);}
+            if(root.phase>=1){
+                if(root.recording){root.recording=false;Editor.shis-animation-action("record-stop",0,0,"");}
+                root.playing=false;
+            }
+        }
+    }
+    VerticalLayout {
+        padding:12px;spacing:8px;
+        HorizontalLayout {
+            Text{text:root.data.name;color:Theme.fg;font-weight:Theme.weight-title;horizontal-stretch:1;overflow:elide;}
+            Text{text:"\{Math.round(root.data.duration*100)/100}s · \{root.data.points.length} puntos";color:Theme.fg-muted;font-size:Theme.fs-sm;}
+        }
+        HorizontalLayout {
+            vertical-stretch:1;spacing:12px;
+            VerticalLayout {
+                horizontal-stretch:1;spacing:6px;
+                Text{text:"Vista de animación";color:Theme.fg;font-weight:Theme.weight-title;}
+                Rectangle {
+                    vertical-stretch:1;background:#202124;clip:true;border-radius:Theme.r;
+                    canvas := Rectangle {
+                        width:Math.min(parent.width,parent.height*Math.max(0.01,root.data.aspect));
+                        height:self.width/Math.max(0.01,root.data.aspect);x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;
+                        clip:true;background:#101115;
+                        Image {
+                            source:root.data.image;image-fit:fill;
+                            width:parent.width*root.data.fit-w*root.current.zoom;
+                            height:parent.height*root.data.fit-h*root.current.zoom;
+                            x:parent.width*(0.5+root.current.x) - self.width/2;
+                            y:parent.height*(0.5+root.current.y) - self.height/2;
+                            transform-rotation:root.current.rotation*1deg;opacity:root.current.opacity;
+                        }
+                        if root.trajectory && !root.recording: Path {
+                            x:0;y:0;width:parent.width;height:parent.height;viewbox-width:1;viewbox-height:1;fit:fill;
+                            commands:root.data.trajectory;fill:Colors.transparent;stroke:Theme.accent;stroke-width:1.5px;
+                        }
+                        for p[i] in root.data.points: Rectangle {
+                            visible:root.trajectory && !root.recording;
+                            x:parent.width*(0.5+p.x) - 4px;y:parent.height*(0.5+p.y) - 4px;
+                            width:8px;height:8px;background:root.data.focused==i?Theme.accent:#ffffff99;border-radius:4px;
+                        }
+                        Rectangle {x:parent.width*(0.5+root.current.x) - 9px;y:parent.height*(0.5+root.current.y) - 9px;width:18px;height:18px;border-radius:9px;border-width:2px;border-color:Theme.accent;}
+                        TouchArea {
+                            mouse-cursor:crosshair;
+                            function pos(){root.set-position(self.mouse-x/Math.max(1px,self.width)-0.5,self.mouse-y/Math.max(1px,self.height)-0.5);}
+                            clicked=>{self.pos();}
+                            moved=>{if(self.pressed){self.pos();}}
+                        }
+                        if root.data.loading: Text{text:"Cargando referencia…";color:#ffffff;horizontal-alignment:center;vertical-alignment:center;}
+                    }
+                }
+                Text{text:"Vista sobre fotograma fijo, sin otras capas. Arrastra el centro para editar. La grabación comprime los clips de más de 30 s.";color:Theme.fg-muted;font-size:Theme.fs-sm;wrap:word-wrap;}
+                HorizontalLayout {
+                    spacing:6px;
+                    Button{label:root.playing?"Pausar":"Reproducir";enabled:!root.recording;primary:root.playing;clicked=>{if(root.phase>=1){root.scrub(0);}root.playing=!root.playing;}}
+                    Button{label:root.recording?"Detener grabación":"Grabar movimiento";primary:root.recording;clicked=>{
+                        if(root.recording){root.recording=false;Editor.shis-animation-action("record-stop",0,0,"");}
+                        else{root.playing=false;root.record-x=root.current.x;root.record-y=root.current.y;root.phase=0;Editor.shis-animation-action("record-start",0,0,"");root.recording=true;Editor.shis-animation-record(0,root.record-x,root.record-y);}
+                    }}
+                    CheckBox{text:"Trayectoria";checked<=>root.trajectory;}
+                }
+                Slider{minimum:0;maximum:1;value:root.phase;enabled:!root.recording;changed(v)=>{root.playing=false;root.scrub(v);}}
+                Text{text:"\{Math.round(root.phase*root.data.duration*100)/100}s";color:Theme.fg-muted;font-size:Theme.fs-sm;}
+            }
+            ScrollView {
+                horizontal-stretch:1; viewport-width:self.width;
+                VerticalLayout {
+                    width:parent.width - 12px;spacing:8px;
+                    Text{text:"Animaciones rápidas";color:Theme.fg;font-weight:Theme.weight-title;}
+                    HorizontalLayout {spacing:4px;
+                        for name[i] in ["Acercar","Alejar","Pop","Entrada"]: Button{label:name;block:true;enabled:!root.recording;clicked=>{root.playing=false;Editor.shis-animation-action("preset",i,0,"");root.scrub(0);}}
+                    }
+                    HorizontalLayout {spacing:4px;
+                        for name[i] in ["Flotar","Fundir","Impacto","Balanceo"]: Button{label:name;block:true;enabled:!root.recording;clicked=>{root.playing=false;Editor.shis-animation-action("preset",i+4,0,"");root.scrub(0);}}
+                    }
+                    Rectangle{height:1px;background:Theme.line;}
+                    Text{text:"Editar punto \{root.data.focused+1}";color:Theme.fg;font-weight:Theme.weight-title;}
+                    AnimSlider{label:"Tiempo";readout:"\{Math.round(root.point.time*root.data.duration*100)/100}s";amount:root.point.time;enabled:!root.recording;edited(v)=>{root.edit(0,v);}}
+                    HorizontalLayout {spacing:10px;
+                        AnimSlider{label:"Posición X";readout:"\{Math.round(root.point.x*100)}%";minimum:-1;maximum:1;amount:root.point.x;enabled:!root.recording;edited(v)=>{root.edit(1,v);}}
+                        AnimSlider{label:"Posición Y";readout:"\{Math.round(root.point.y*100)}%";minimum:-1;maximum:1;amount:root.point.y;enabled:!root.recording;edited(v)=>{root.edit(2,v);}}
+                    }
+                    AnimSlider{label:"Zoom";readout:"\{Math.round(root.point.zoom*100)/100}×";minimum:0.05;maximum:8;amount:root.point.zoom;enabled:!root.recording;edited(v)=>{root.edit(3,v);}}
+                    HorizontalLayout {spacing:10px;
+                        AnimSlider{label:"Rotación";readout:"\{Math.round(root.point.rotation)}°";minimum:-180;maximum:180;amount:root.point.rotation;enabled:!root.recording;edited(v)=>{root.edit(4,v);}}
+                        AnimSlider{label:"Opacidad";readout:"\{Math.round(root.point.opacity*100)}%";amount:root.point.opacity;enabled:!root.recording;edited(v)=>{root.edit(5,v);}}
+                    }
+                    Text{text:"Curva hacia este punto";color:Theme.fg;font-weight:Theme.weight-title;}
+                    HorizontalLayout{spacing:4px;
+                        for name[i] in ["Lineal","Suave","Acelerar","Frenar"]: Button{label:name;primary:root.point.ease==i;block:true;enabled:!root.recording;clicked=>{root.edit(6,i);}}
+                    }
+                    Rectangle {
+                        height:46px;background:Theme.well;border-radius:Theme.r;clip:true;
+                        property <float> t:root.phase;
+                        Path {
+                            width:parent.width - 16px;height:parent.height - 10px;x:8px;y:5px;
+                            viewbox-width:1;viewbox-height:1;fit:fill;
+                            commands:root.point.ease==1?"M 0 1 C 0.42 1 0.58 0 1 0":root.point.ease==2?"M 0 1 C 0.42 1 1 0 1 0":root.point.ease==3?"M 0 1 C 0 1 0.58 0 1 0":"M 0 1 L 1 0";
+                            fill:Colors.transparent;stroke:Theme.accent;stroke-width:2px;
+                        }
+                        Rectangle {x:8px+(parent.width - 16px)*root.phase;y:0;width:1px;height:parent.height;background:#ffffff99;}
+                    }
+                    Rectangle{height:1px;background:Theme.line;}
+                    HorizontalLayout{spacing:6px;
+                        LineEdit{text<=>root.preset-name;placeholder-text:"Nombre del preset";horizontal-stretch:1;enabled:!root.recording;}
+                        Button{label:"Guardar";enabled:!root.recording&&root.preset-name!="";clicked=>{Editor.shis-animation-action("save-preset",0,0,root.preset-name);}}
+                    }
+                    for preset in root.data.presets: Button{label:preset;block:true;enabled:!root.recording;clicked=>{root.playing=false;Editor.shis-animation-action("load-preset",0,0,preset);root.scrub(0);}}
+                }
+            }
+        }
+        Rectangle {
+            height:34px;background:Theme.well;border-radius:Theme.r;clip:true;
+            TouchArea{enabled:!root.recording;clicked=>{root.playing=false;root.scrub(self.mouse-x/Math.max(1px,self.width));}}
+            Rectangle{x:root.phase*parent.width;y:0;width:1px;height:parent.height;background:Theme.accent;}
+            for p[i] in root.data.points: Rectangle {
+                x:Math.max(0px,Math.min(parent.width - 12px,parent.width*p.time - 6px));y:10px;width:12px;height:12px;
+                background:p.selected||root.data.focused==i?Theme.accent:#b0b3b8;border-radius:2px;
+                transform-rotation:45deg;
+                TouchArea{enabled:!root.recording;mouse-cursor:pointer;clicked=>{root.playing=false;Editor.shis-animation-action("focus",i,0,"");root.scrub(p.time);}}
+            }
+        }
+        ScrollView {
+            height:37px; viewport-height:35px; viewport-width:Math.max(self.width,root.data.points.length*77px);
+            HorizontalLayout{width:root.data.points.length*77px; spacing:3px;
+                for p[i] in root.data.points: Rectangle{width:74px;height:30px;background:root.data.focused==i?Theme.field-active:Theme.well;border-radius:Theme.r-sm;
+                    HorizontalLayout{spacing:0;
+                        CheckBox{checked:p.selected;enabled:!root.recording;toggled=>{Editor.shis-animation-action("toggle",i,0,"");}}
+                        Text{text:"\{i+1}";color:Theme.fg;horizontal-alignment:center;vertical-alignment:center;horizontal-stretch:1;}
+                    }
+                    TouchArea{x:28px;width:parent.width - 28px;enabled:!root.recording;clicked=>{Editor.shis-animation-action("focus",i,0,"");root.scrub(p.time);}}
+                }
+            }
+        }
+        HorizontalLayout{spacing:5px;
+            Button{label:"+ Punto";enabled:!root.recording;clicked=>{root.playing=false;Editor.shis-animation-action("add",0,root.phase,"");}}
+            Button{label:"Eliminar marcados";enabled:!root.recording;clicked=>{Editor.shis-animation-action("delete-selected",0,0,"");}}
+            Button{label:"Copiar";enabled:!root.recording;clicked=>{Editor.shis-animation-action("copy",0,0,"");}}
+            Button{label:"Pegar aquí";enabled:!root.recording;clicked=>{Editor.shis-animation-action("paste",0,root.phase,"");}}
+            Button{label:"← 5%";enabled:!root.recording;clicked=>{Editor.shis-animation-action("shift",0,-0.05,"");}}
+            Button{label:"5% →";enabled:!root.recording;clicked=>{Editor.shis-animation-action("shift",0,0.05,"");}}
+            Rectangle{horizontal-stretch:1;}
+            Button{label:"Eliminar punto actual";enabled:!root.recording&&root.data.points.length>2;clicked=>{Editor.shis-animation-action("remove",root.data.focused,0,"");}}
+        }
+        if root.data.existing:CheckBox{text:"Reemplazar claves de transformación y opacidad existentes (Ctrl+Z para deshacer)";checked<=>root.replace;}
+        Text{text:root.data.status;color:Theme.fg-muted;wrap:word-wrap;font-size:Theme.fs-sm;}
+        HorizontalLayout{spacing:8px;
+            Button{label:"Cancelar";clicked=>{Editor.shis-animation-action("close",0,0,"");}}
+            Rectangle{horizontal-stretch:1;}
+            Button{label:"Aplicar animación";primary:true;large:true;enabled:!root.recording&&root.data.points.length>=2&&(!root.data.existing||root.replace);
+                clicked=>{root.playing=false;Editor.shis-animation-action("apply",0,root.replace?1:0,"");}}
+        }
+    }
+}

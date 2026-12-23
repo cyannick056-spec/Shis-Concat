@@ -11,6 +11,8 @@
 // sheet and a desk's pane are one tool.
 
 import { I18n } from "../i18n.slint";
+import { Editor } from "../editor.slint";
+import { Button } from "../primitives/modal.slint";
 import { SpeechForm } from "../dialogs/speech.slint";
 import { Pane, PaneHeader, PaneScroll } from "pane.slint";
 import { PaneKind, PaneSwitcher } from "pane-switcher.slint";
@@ -36,6 +38,7 @@ export component SpeechPane inherits Pane {
         }
     }
 
+    HorizontalLayout {padding:6px;Button {label:"Fish Audio · Voces";block:true;primary:true;clicked=>{Editor.shis-fish-open();}}}
     PaneScroll {
         vertical-stretch: 1;
         SpeechForm { }

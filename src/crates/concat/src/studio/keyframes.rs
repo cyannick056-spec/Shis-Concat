@@ -2273,6 +2273,7 @@ impl Studio {
             rows.push(check("shis-toggle-clip-lock", &t("studio.shisToggleClipLock"), "", self.shis_locked_clips.contains(id), true));
             rows.push(action("shis-clip-effects", t("studio.shisClipEffects"), Glyph::Sparkle, "", !locked));
             rows.push(action("shis-clip-effects-own", t("studio.shisClipEffectsOwn"), Glyph::Sparkle, "", !locked));
+            rows.push(action("shis-animation", "Shis Animation Studio…".into(), Glyph::Keyframe, "", !locked));
             if kind == Kind::Video {
                 if self.shis_track_job.is_some() {
                     rows.push(action("shis-track-cancel", t("studio.shisTrackCancel"), Glyph::Close, "", true));
@@ -2820,6 +2821,12 @@ impl Studio {
             ],
             2 => vec![
                 row("shis-ui-open", "Personalizar interfaz ›".into(), Glyph::Settings, "", true),
+                row("shis-ui-show-timeline", "Mostrar línea de tiempo".into(), Glyph::Rows, "", true),
+                row("shis-ui-show-keyframes", "Mostrar fotogramas clave".into(), Glyph::Keyframe, "", true),
+                row("shis-ui-animation", "Shis Animation Studio…".into(), Glyph::Keyframe, "", self.selection.len()==1),
+                row("shis-ui-fish", "Fish Audio · Voces…".into(), Glyph::Volume, "", self.session.is_some()),
+                check("shis-ui-autoplay-effects", "Reproducir al aplicar efectos", !self.prefs.shis_no_autoplay_effects),
+                row("shis-ui-panels", "Paneles visibles ›".into(), Glyph::None, "", true),
                 rule(),
                 MenuItemData {
                     label: "LÍNEA DE TIEMPO".into(),

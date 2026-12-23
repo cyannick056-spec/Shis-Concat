@@ -89,6 +89,8 @@ mod publish;
 mod speech;
 mod shis_tracking;
 mod shis_tools;
+mod shis_animation;
+mod shis_fish;
 #[cfg(test)]
 mod speed_curve_tests;
 mod stage;
@@ -1216,6 +1218,9 @@ pub struct Studio {
     pub shis_caption_pick: bool,
     shis_caption_drag: Option<(i32,f32,f32,[f64;2],f64,f64)>,
     shis_locked_clips: HashSet<String>,
+    shis_animation: Option<shis_animation::AnimationSetup>,
+    shis_fish: Option<shis_fish::FishSetup>,
+    shis_dialog_token: u64,
     shis_track_setup: Option<shis_tracking::TrackSetup>,
     shis_track_token: i32,
     shis_track_job: Option<Arc<std::sync::atomic::AtomicBool>>,
@@ -3087,6 +3092,9 @@ impl Studio {
             shis_caption_pick: false,
             shis_caption_drag: None,
             shis_locked_clips: HashSet::new(),
+            shis_animation: None,
+            shis_fish: None,
+            shis_dialog_token: 0,
             shis_track_setup: None,
             shis_track_token: 0,
             shis_track_job: None,

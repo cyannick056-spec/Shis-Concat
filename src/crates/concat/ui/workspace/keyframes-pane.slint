@@ -12,6 +12,7 @@
 
 import { I18n } from "../i18n.slint";
 import { Theme } from "../theme/theme.slint";
+import { Editor } from "../editor.slint";
 import { Glyph, Icon } from "../icons.slint";
 import { Fmt } from "../util.slint";
 import { IconButton } from "../primitives/panel.slint";
@@ -312,6 +313,12 @@ export component KeyframesPane inherits Pane {
             }
         }
 
+        HorizontalLayout {
+            padding-left:8px;padding-right:8px;spacing:6px;
+            Button {label:"Animation Studio";glyph:Glyph.keyframe;enabled:root.any;primary:true;clicked=>{Editor.shis-animation-open();}}
+            Button {label:"Simplificar seguimiento";enabled:root.any;clicked=>{Editor.shis-simplify-tracking(1.5);}}
+            Rectangle{horizontal-stretch:1;}
+        }
         // ── the tools ───────────────────────────────────────────────────
         //
         // A strip of its own at the top of the body, the same 40px as the

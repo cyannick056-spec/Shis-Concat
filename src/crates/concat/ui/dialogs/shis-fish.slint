@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import {Theme} from "../theme/theme.slint";
+import {Glyph} from "../icons.slint";
+import {Editor,ShisFishData,ShisFishVoice} from "../editor.slint";
+import {Modal,Button} from "../primitives/modal.slint";
+import {LineEdit,TextEdit,Slider,ScrollView,CheckBox} from "std-widgets.slint";
+
+component FishVoiceRow inherits Rectangle {
+    in property <ShisFishVoice> voice;
+    in property <bool> chosen;
+    in property <bool> enabled:true;
+    callback select-voice();
+    height:52px;background:root.chosen?Theme.field-active:Theme.well;border-radius:Theme.r-sm;
+    HorizontalLayout{
+        padding:5px;spacing:6px;
+        VerticalLayout{
+            horizontal-stretch:1;spacing:2px;
+            Text{text:root.voice.name;color:Theme.fg;font-weight:Theme.weight-title;overflow:elide;}
+            Text{text:root.voice.detail==""?root.voice.id:root.voice.detail;color:Theme.fg-muted;font-size:Theme.fs-sm;overflow:elide;}
+        }
+        Button{label:root.chosen?"Elegida":"Elegir";primary:root.chosen;enabled:root.enabled;clicked=>{root.select-voice();}}
+        Button{label:root.voice.favourite?"★":"☆";enabled:root.enabled;clicked=>{Editor.shis-fish-action("favourite",root.voice.id,root.voice.name);}}
+        Button{label:"Muestra ↗";enabled:root.enabled;clicked=>{Editor.shis-fish-action("voice",root.voice.id,root.voice.name);}}
+    }
+}
+export component ShisFishDialog inherits Modal {
+    open:true;title:"Fish Audio · Voces";glyph:Glyph.volume;
+    surface-width:950px;surface-height:Math.min(720px,root.height - 12px);
+    dismissable:!root.data.busy;
+    closed=>{Editor.shis-fish-action("close","","");}
+    property <ShisFishData> data:Editor.shis-fish-data;
+    property <string> key:"";
+    property <string> query:"";
+    property <string> chosen:"";
+    property <string> selected-name:"";
+    property <string> narration:"";
+    property <float> speed:1;
+    property <bool> paid:false;
+    property <bool> consent:false;
+    VerticalLayout {
+        padding:14px;spacing:10px;
+        Text{text:"Conecta tu cuenta de Fish Audio para generar voces. La clave no se guarda en el proyecto ni en los ajustes.";color:Theme.fg-muted;wrap:word-wrap;font-size:Theme.fs-sm;}
+        HorizontalLayout {
+            spacing:8px;
+            LineEdit{text<=>root.key;input-type:password;placeholder-text:"Tu clave API de Fish Audio (solo esta sesión)";enabled:!root.data.busy;horizontal-stretch:1;}
+            Button{label:"Obtener clave";clicked=>{Editor.shis-fish-action("api","","");}}
+            Button{label:"Abrir Fish Audio";clicked=>{Editor.shis-fish-action("web","","");}}
+        }
+        HorizontalLayout {
+            spacing:12px;vertical-stretch:1;
+            VerticalLayout {
+                horizontal-stretch:1;spacing:7px;
+                Text{text:"Catálogo de voces";color:Theme.fg;font-weight:Theme.weight-title;}
+                HorizontalLayout {
+                    spacing:6px;
+                    LineEdit{text<=>root.query;placeholder-text:"Busca por nombre, estilo o etiqueta";enabled:!root.data.busy;horizontal-stretch:1;}
+                    Button{label:"Buscar";enabled:!root.data.busy;clicked=>{Editor.shis-fish-search(root.key,root.query);}}
+                }
+                ScrollView{
+                    vertical-stretch:1;viewport-width:self.width;
+                    VerticalLayout {
+                        width:parent.width - 12px;spacing:5px;
+                        if root.data.favourite-list.length>0:Text{text:"Favoritas";color:Theme.fg-muted;font-size:Theme.fs-sm;font-weight:Theme.weight-title;}
+                        for item in root.data.favourite-list:FishVoiceRow{voice:item;chosen:root.chosen==item.id;enabled:!root.data.busy;select-voice=>{root.chosen=item.id;root.selected-name=item.name;}}
+                        if root.data.voices.length>0:Text{text:"Resultados";color:Theme.fg-muted;font-size:Theme.fs-sm;font-weight:Theme.weight-title;}
+                        for item in root.data.voices:FishVoiceRow{voice:item;chosen:root.chosen==item.id;enabled:!root.data.busy;select-voice=>{root.chosen=item.id;root.selected-name=item.name;}}
+                        if root.data.voices.length==0&&root.data.favourite-list.length==0:Text{text:"Busca una voz o pega su enlace en el campo de la derecha.";color:Theme.fg-muted;wrap:word-wrap;}
+                    }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch:1;spacing:7px;
+                Text{text:"Tu narración";color:Theme.fg;font-weight:Theme.weight-title;}
+                LineEdit{text<=>root.chosen;placeholder-text:"ID de voz o enlace de fish.audio/m/…";enabled:!root.data.busy;}
+                HorizontalLayout{spacing:6px;
+                    Button{label:"Guardar / quitar favorita";enabled:!root.data.busy&&root.chosen!="";clicked=>{Editor.shis-fish-action("favourite",root.chosen,root.selected-name!=""?root.selected-name:root.chosen);}}
+                    Button{label:"Escuchar muestra ↗";enabled:!root.data.busy&&root.chosen!="";clicked=>{Editor.shis-fish-action("voice",root.chosen,"");}}
+                }
+                TextEdit{text<=>root.narration;enabled:!root.data.busy;vertical-stretch:1;placeholder-text:"Escribe el texto que quieres que diga la voz…";wrap:word-wrap;}
+                HorizontalLayout {spacing:5px;
+                    for tag in ["[excited]","[laugh]","[whisper]","[sad]"]:Button{label:tag;enabled:!root.data.busy;clicked=>{root.narration=root.narration+" "+tag+" ";}}
+                }
+                Text{text:"Velocidad de voz · \{Math.round(root.speed*100)/100}×";color:Theme.fg;font-size:Theme.fs-sm;}
+                Slider{minimum:0.5;maximum:2;value<=>root.speed;enabled:!root.data.busy;}
+                CheckBox{text:"Usar S3 Pro de pago (consume créditos API)";checked<=>root.paid;enabled:!root.data.busy;}
+                Text{text:root.paid?"Modo de pago: revisa saldo y tarifas antes de generar.":"S3 Pro Free: para pruebas, sujeto a límites y disponibilidad del servicio.";color:Theme.fg-muted;font-size:Theme.fs-sm;wrap:word-wrap;}
+                CheckBox{text:"Tengo permiso para utilizar esta voz y acepto enviar el texto a Fish Audio.";checked<=>root.consent;enabled:!root.data.busy;}
+            }
+        }
+        Rectangle{height:1px;background:Theme.line;}
+        Text{text:root.data.status;color:Theme.fg-muted;wrap:word-wrap;font-size:Theme.fs-sm;}
+        if root.data.path!="":Text{text:"MP3 guardado en la carpeta del proyecto. Puedes escucharlo antes de insertarlo.";color:Theme.fg;font-size:Theme.fs-sm;wrap:word-wrap;}
+        HorizontalLayout {spacing:6px;
+            Button{label:"Cerrar";enabled:!root.data.busy;clicked=>{Editor.shis-fish-action("close","","");}}
+            Rectangle{horizontal-stretch:1;}
+            if root.data.path!="":Button{label:"Escuchar MP3";enabled:!root.data.busy;clicked=>{Editor.shis-fish-action("listen","","");}}
+            if root.data.path!="":Button{label:"Insertar en línea de tiempo";primary:true;enabled:!root.data.busy;clicked=>{Editor.shis-fish-action("insert","","");}}
+            Button{label:root.data.busy?"Procesando…":(root.paid?"Generar (de pago)":"Generar voz de prueba");primary:root.data.path=="";large:true;
+                enabled:!root.data.busy&&root.key!=""&&root.chosen!=""&&root.narration!=""&&root.consent;
+                clicked=>{Editor.shis-fish-generate(root.key,root.chosen,root.narration,root.paid,root.speed);}
+            }
+        }
+    }
+}
