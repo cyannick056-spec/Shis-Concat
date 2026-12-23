@@ -150,7 +150,7 @@ impl Studio{
             "insert"=>{
                 let Some(path)=s.generated.clone() else{return;};
                 let token=s.token;let landing=s.landing;s.busy=true;s.status="Importando el audio…".into();
-                spawn_in_project(move||media::probe(&path),move|studio,_,_,out|{
+                spawn_in_project(move||media::probe(path.to_string_lossy().as_ref()),move|studio,_,_,out|{
                     if studio.shis_fish.as_ref().is_none_or(|s|s.token!=token){return;}
                     match out{
                         Ok(summary)=>{
