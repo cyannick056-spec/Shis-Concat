@@ -80,7 +80,14 @@ export struct ShisTrackData {
     result-half-x: float, result-half-y: float, samples: int, partial: bool,
     covered-from: float, covered-to: float, defaults: ShisTrackOptions,
 }
+export struct ShisCropData {
+    open: bool, loading: bool, ready: bool, name: string, error: string, source: image,
+    source-width: int, source-height: int, left: int, top: int, right: int, bottom: int,
+}
 export global Editor {
+    in-out property <ShisCropData> shis-crop-data;
+    callback shis-crop-close();
+    callback shis-crop-apply(left: int, top: int, right: int, bottom: int, keep-place: bool);
     in-out property <ShisTrackData> shis-track-data;
     in-out property <ShisAnimData> shis-animation-data;
     in-out property <ShisAnimPoint> shis-animation-current;

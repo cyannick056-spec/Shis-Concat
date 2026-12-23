@@ -68,6 +68,7 @@ impl Studio {
         self.publish_chrome(app, models);
         self.publish_dock(app, models);
         self.publish_shis_tools(app);
+        self.publish_visual_crop(app);
         self.publish_shis_tracking(app);
         self.publish_shis_animation(app);
         self.publish_shis_fish(app);

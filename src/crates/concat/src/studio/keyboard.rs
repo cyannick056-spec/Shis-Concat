@@ -182,6 +182,8 @@ impl Studio {
             "shis-animation" => self.open_shis_animation(Some(id)),
             "shis-duplicate-above" => self.duplicate_above(id,false),
             "shis-copy-no-keys" => self.duplicate_above(id,true),
+            "shis-clear-clip-keys" => self.clear_clip_keys_only(id),
+            "shis-visual-crop" => self.open_visual_crop(id),
             "shis-track-cancel" => { self.shis_cancel_track(); }
             // The menu's actual target, not whichever clip happened to be selected before.
             "shis-clip-effects" | "shis-clip-effects-own" => {

@@ -736,3 +736,26 @@ fn overlay_without_keys_holds_the_visible_frame_and_keeps_source(){
     assert_same_footage(&actual,&source);
     assert_eq!(copier.clip(original),source);
 }
+
+#[test]
+fn remove_keys_keeps_clip_timing_and_current_scale(){
+    use concat_doc::commands::KeyProperty;
+    let mut copier=Copier::new(MediaKind::Video,10.0);
+    let id=copier.lay(2.0);
+    for (time,value) in [(0.0,1.0),(6.0,2.0)]{
+        copier.run(Command::SetClipKey{item:id,property:KeyProperty::Scale,
+            at:doc_view::tick(time),value,ease:concat_doc::model::Ease::LINEAR});
+    }
+    let before=copier.clip(id);
+    assert!(super::menus::has_editable_keys(&before));
+    let at=doc_view::content_at(&before,doc_view::tick(5.0));
+    let expected=doc_view::value_at(&before.picture.scale,at);
+    copier.bench.apply(&Command::Batch{commands:super::menus::freeze_copy_keys(id,&before,at)});
+    let after=copier.clip(id);
+    assert!(!super::menus::has_editable_keys(&after));
+    assert!(near(after.picture.scale.value,expected));
+    assert_eq!(after.start,before.start);
+    assert_eq!(after.lane,before.lane);
+    assert_eq!(after.picture.crop,before.picture.crop);
+    assert_same_footage(&after,&before);
+}

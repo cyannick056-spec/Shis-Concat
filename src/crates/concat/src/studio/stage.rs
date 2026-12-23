@@ -45,6 +45,18 @@ pub const CROP_SHAPES: [CropShape; 7] = [
     CropShape::Seen(4.0 / 3.0),
 ];
 
+/// A non-destructive visual crop session. The chosen rectangle stays in
+/// original source pixels and does not update the timeline until Apply.
+pub(super) struct CropSetup {
+    id: String,
+    original: Item,
+    source: slint::Image,
+    size: (u32,u32),
+    token: u64,
+    loading: bool,
+    error: String,
+}
+
 impl Studio {
     // ── the stage ──
     //
@@ -105,8 +117,8 @@ impl Studio {
                 // What is left after the crop is what gets fitted.
                 .map(|(w, h)| match clip.picture.crop {
                     Some(crop) => (
-                        w * (1.0 - crop.left - crop.right).max(0.1),
-                        h * (1.0 - crop.top - crop.bottom).max(0.1),
+                        w * (1.0 - crop.left - crop.right).max(0.000001),
+                        h * (1.0 - crop.top - crop.bottom).max(0.000001),
                     ),
                     None => (w, h),
                 });
@@ -348,24 +360,90 @@ impl Studio {
     /// or off. With nothing fit selected, the topmost picture under the
     /// playhead is taken, so the key works on what is being looked at.
     pub fn toggle_crop(&mut self) {
+        if self.shis_crop.is_some() {
+            self.shis_crop = None;
+            return;
+        }
         if self.cropping().is_some() {
             self.crop_mode = None;
             return;
         }
+        let target = self.sole_selection().filter(|id| self.clip(id).is_some_and(|clip|
+            self.crop_source(clip).is_some() && !self.clip_locked(id,clip.lane)))
+            .or_else(|| self.stage_clips().into_iter().rev()
+                .find(|(id,clip)| self.crop_source(clip).is_some() && !self.clip_locked(id,clip.lane))
+                .map(|(id,_)|id));
+        if let Some(id)=target { self.open_visual_crop(&id); }
+    }
+
+    pub(super) fn open_visual_crop(&mut self,id:&str) {
         self.flush_commit();
-        let target = self.crop_candidate().or_else(|| {
-            self.stage_clips()
-                .into_iter()
-                .rev()
-                .find(|(_, clip)| self.crop_source(clip).is_some())
-                .map(|(id, _)| id)
+        let Some(clip)=self.clip(id).cloned() else{return;};
+        if self.clip_locked(id,clip.lane) {self.notify("El clip está bloqueado.",true);return;}
+        let Some(source)=self.crop_source(&clip) else {self.notify("No se conocen las dimensiones del material.",true);return;};
+        let Some(media)=doc_view::media_of(self.committed(),&clip).cloned() else{return;};
+        let size=(source.0 as u32,source.1 as u32);
+        let at=if f64::from(self.playhead)>=doc_view::start_s(&clip) && f64::from(self.playhead)<doc_view::end_s(&clip) {
+            f64::from(self.playhead)
+        } else {doc_view::start_s(&clip)};
+        let seconds=if self.kind(&clip)==Kind::Image {0.} else {doc_view::source_second(&clip,at)};
+        let width=((f64::from(size.0)*(3840./f64::from(size.0.max(size.1))).min(1.)).round() as u32).max(2);
+        self.pause();self.end_hover();self.end_audition();self.close_source();
+        self.cancel_colour_pick();self.crop_mode=None;self.crop_shape=0;
+        self.selection=vec![id.to_owned()];self.transition_selected=None;
+        self.gesture=Gesture::None;self.stage_guides.clear();
+        self.seek(at as f32);
+        self.shis_crop_token=self.shis_crop_token.wrapping_add(1);
+        let token=self.shis_crop_token;
+        self.shis_crop=Some(CropSetup{id:id.to_owned(),original:clip,source:slint::Image::default(),
+            size,token,loading:true,error:String::new()});
+        let path=media.path;
+        spawn_in_project(move||media::still_at(&path,seconds,width),move|studio,_,_,out|{
+            let Some(setup)=studio.shis_crop.as_mut().filter(|s|s.token==token) else{return;};
+            setup.loading=false;
+            match out {
+                Ok(frame)=>setup.source=image_of(&frame),
+                Err(e)=>setup.error=format!("No se pudo cargar el fotograma: {e}"),
+            }
         });
-        if let Some(id) = &target {
-            self.selection = vec![id.clone()];
-            self.transition_selected = None;
+    }
+
+    pub(crate) fn publish_visual_crop(&self,app:&App) {
+        let editor=app.global::<Editor>();
+        let Some(s)=&self.shis_crop else {editor.set_shis_crop_data(ShisCropData::default());return;};
+        let crop=s.original.picture.crop.unwrap_or(crop::NONE);
+        let (w,h)=(s.size.0.max(1) as i32,s.size.1.max(1) as i32);
+        let left=((crop.left*f64::from(w)).round() as i32).clamp(0,w-1);
+        let top=((crop.top*f64::from(h)).round() as i32).clamp(0,h-1);
+        let right=((1.-crop.right)*f64::from(w)).round() as i32;
+        let bottom=((1.-crop.bottom)*f64::from(h)).round() as i32;
+        editor.set_shis_crop_data(ShisCropData{
+            open:true,loading:s.loading,ready:!s.loading&&s.error.is_empty(),name:s.original.name.as_str().into(),
+            error:s.error.as_str().into(),source:s.source.clone(),source_width:w,source_height:h,
+            left,top,right:right.clamp(left+1,w),bottom:bottom.clamp(top+1,h),
+        });
+    }
+
+    pub(crate) fn close_visual_crop(&mut self) { self.shis_crop=None; }
+
+    pub(crate) fn apply_visual_crop(&mut self,left:i32,top:i32,right:i32,bottom:i32,keep_place:bool) {
+        let Some(s)=self.shis_crop.as_ref() else{return;};
+        if s.loading || !s.error.is_empty() {return;}
+        let id=s.id.clone();
+        let size=s.size;
+        let Some(clip)=self.clip(&id).cloned() else {self.shis_crop=None;return;};
+        if clip!=s.original || self.clip_locked(&id,clip.lane) {
+            self.shis_crop=None;self.notify("El clip cambió o está bloqueado. Vuelve a abrir el recorte.",true);return;
         }
-        self.crop_mode = target;
-        self.crop_shape = 0;
+        let (w,h)=(size.0 as i32,size.1 as i32);
+        if left<0 || top<0 || right>w || bottom>h || right<=left || bottom<=top {return;}
+        let to=model::Crop{left:f64::from(left)/f64::from(w),top:f64::from(top)/f64::from(h),
+            right:f64::from(w-right)/f64::from(w),bottom:f64::from(h-bottom)/f64::from(h)};
+        self.shis_crop=None;
+        if keep_place { self.recrop_now(&id,to); }
+        else if let Some(item)=doc_view::parse::<ItemId>(&id) {
+            self.apply(Command::UpdateClip{item,patch:ItemPatch{crop:Some(crop::held(to)),..ItemPatch::default()}});
+        }
     }
 
     /// A crop gesture on `id` from a press at (`x`, `y`), fractions of the

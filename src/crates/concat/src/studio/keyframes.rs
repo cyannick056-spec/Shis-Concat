@@ -863,42 +863,25 @@ impl Studio {
         self.seek_to_key(&clip, target);
     }
 
-    /// Takes every key off the selected clip: its properties and its
-    /// Adjust knobs, as one undo step.
+    /// Clear editable keyframes only, holding the appearance at the current
+    /// frame. The clip, timing, effects, masks and media remain in place.
     pub fn clear_all_keys(&mut self) {
-        let Some((item, clip)) = self.sole_item() else {
-            return;
-        };
-        let mut commands: Vec<Command> = doc_view::KEY_PROPERTIES
-            .iter()
-            .filter(|&&property| doc_view::animated(clip, property).is_keyed())
-            .map(|&property| Command::ClearClipKeys { item, property })
-            .collect();
-        for mask in doc_view::masks(&clip.masks) {
-            for number in doc_view::MASK_NUMBERS {
-                if doc_view::mask_number(mask, number).is_some_and(|held| held.is_keyed()) {
-                    commands.push(Command::ClearMaskKeys {
-                        item,
-                        mask: mask.id,
-                        number,
-                    });
-                }
-            }
+        if let Some(id) = self.sole_selection() {
+            self.clear_clip_keys_only(&id);
         }
-        if let Some(link) = adjust_link(clip) {
-            for (name, param) in &link.params {
-                if !param.keys.is_empty() {
-                    commands.push(Command::ClearEffectKeys {
-                        item,
-                        effect: link.id,
-                        param: name.clone(),
-                    });
-                }
-            }
-        }
-        if !commands.is_empty() {
-            self.apply(Command::Batch { commands });
-        }
+    }
+
+    pub(super) fn clear_clip_keys_only(&mut self, id: &str) {
+        self.flush_commit();
+        let (Some(item), Some(clip)) = (doc_view::parse::<ItemId>(id),self.clip(id).cloned()) else { return; };
+        if self.clip_locked(id,clip.lane) { self.notify("El clip está bloqueado.",true); return; }
+        if !super::menus::has_editable_keys(&clip) { self.notify("Este clip no tiene fotogramas clave.",false); return; }
+        let time = doc_view::tick(f64::from(self.playhead));
+        let reference = if time >= clip.start && time < doc_view::end(&clip) { time } else { clip.start };
+        let commands = super::menus::freeze_copy_keys(item,&clip,doc_view::content_at(&clip,reference));
+        self.apply(Command::Batch{commands});
+        self.selection = vec![id.to_owned()];
+        self.notify("Fotogramas clave eliminados. El clip sigue intacto.",false);
     }
 
     /// Puts a key on the field at the playhead, or takes off the one there.
@@ -2215,6 +2198,20 @@ impl Studio {
                 "shis-copy-no-keys",
                 "Copiar sin keyframes".into(),
                 Glyph::Copy,
+                "",
+                !locked && matches!(kind,Kind::Video|Kind::Image),
+            ),
+            action(
+                "shis-clear-clip-keys",
+                "Borrar solo los keyframes".into(),
+                Glyph::Keyframe,
+                "",
+                !locked && super::menus::has_editable_keys(clip),
+            ),
+            action(
+                "shis-visual-crop",
+                "Recorte visual…".into(),
+                Glyph::Crop,
                 "",
                 !locked && matches!(kind,Kind::Video|Kind::Image),
             ),

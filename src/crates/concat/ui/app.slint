@@ -59,6 +59,7 @@ import { DockDivider, DockSide, SeatBox } from "dock.slint";
 import { Editor, ShisToolData, ShisTrackData, ShisTrackOptions, ShisAnimData, ShisAnimPoint, ShisFishData, ShisFishVoice } from "editor.slint";
 import { ShisToolbarDialog, ShisAttributesDialog } from "dialogs/shis-tools.slint";
 import { ShisTrackingDialog } from "dialogs/shis-tracking.slint";
+import { ShisCropDialog } from "dialogs/shis-crop.slint";
 import { ShisAnimationDialog } from "dialogs/shis-animation.slint";
 import { ShisFishDialog } from "dialogs/shis-fish.slint";
 import { PaneKind, Panes } from "workspace/pane-switcher.slint";
@@ -243,7 +244,7 @@ export component App inherits Window {
     }
     property <bool> sheet-open: root.export.open || root.settings.open
         || root.project-sheet.open || root.captions.open || Speech.data.open
-        || root.start.composing || root.new-voice.open || Editor.shis-toolbar-open || Editor.shis-attributes-open || Editor.shis-track-data.open || Editor.shis-animation-data.open || Editor.shis-fish-data.open;
+        || root.start.composing || root.new-voice.open || Editor.shis-toolbar-open || Editor.shis-attributes-open || Editor.shis-crop-data.open || Editor.shis-track-data.open || Editor.shis-animation-data.open || Editor.shis-fish-data.open;
     changed sheet-open => {
         if (!root.sheet-open) {
             keys.focus();
@@ -653,6 +654,7 @@ export component App inherits Window {
                 return accept;
             }
             if (event.text == Key.Escape || event.text == Key.Back) {
+                if (Editor.shis-crop-data.open) { Editor.shis-crop-close(); return accept; }
                 if (Editor.shis-animation-data.open) { Editor.shis-animation-action("close",0,0,""); return accept; }
                 if (Editor.shis-fish-data.open) { if (!Editor.shis-fish-data.busy) { Editor.shis-fish-action("close","",""); } return accept; }
                 if (Editor.shis-track-data.open) { if (!Editor.shis-track-data.busy) { Editor.shis-track-control("close"); } return accept; }
@@ -1168,6 +1170,7 @@ export component App inherits Window {
     if Editor.shis-attributes-open: ShisAttributesDialog {
         x: 0; y: 0; width: root.width; height: root.height;
     }
+    if Editor.shis-crop-data.open: ShisCropDialog { x:0;y:0;width:root.width;height:root.height; }
     if Editor.shis-track-data.open: ShisTrackingDialog {
         x: 0; y: 0; width: root.width; height: root.height;
     }

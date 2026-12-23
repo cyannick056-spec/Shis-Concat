@@ -16,7 +16,7 @@
 use concat_doc::model::{Crop, Picture};
 
 /// The least share of a side a crop made here leaves.
-const LEAST: f64 = 0.1;
+const LEAST: f64 = 0.000001;
 
 /// No crop.
 pub const NONE: Crop = Crop {
@@ -419,7 +419,7 @@ mod tests {
             ..NONE
         };
         assert_eq!(trimmed(crop, (-1, 0), (-0.5, 0.0)).left, 0.0);
-        assert!((trimmed(crop, (1, 0), (-5.0, 0.0)).right - 0.7).abs() < 1e-9);
+        assert!((trimmed(crop, (1, 0), (-5.0, 0.0)).right - (0.8 - LEAST)).abs() < 1e-9);
         let corner = trimmed(crop, (1, 1), (-0.1, -0.2));
         assert!((corner.right - 0.1).abs() < 1e-9 && (corner.bottom - 0.2).abs() < 1e-9);
         assert_eq!(corner.left, 0.2, "an edge not grabbed stays");
@@ -516,4 +516,13 @@ mod tests {
         assert_eq!((shown.left, shown.right, shown.top), (0.3, 0.1, 0.2));
         assert_eq!(seen(shown, true, false), crop);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn crop_can_leave_one_source_pixel(){
+    let source=(1920.0,1080.0);
+    let crop=Crop{left:1919.0/1920.0,top:1079.0/1080.0,right:0.0,bottom:0.0};
+    let (w,h)=kept(source,crop);
+    assert!((w-1.0).abs()<1e-8 && (h-1.0).abs()<1e-8);
 }

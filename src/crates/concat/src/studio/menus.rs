@@ -7,6 +7,16 @@ use concat_doc::model::TimeMap;
 
 use super::*;
 
+pub(super) fn has_editable_keys(clip: &Item) -> bool {
+    doc_view::KEY_PROPERTIES.iter().any(|&p| doc_view::animated(clip,p).is_keyed())
+        || doc_view::masks(&clip.masks).iter().any(|mask| {
+            doc_view::MASK_NUMBERS.into_iter().any(|n| doc_view::mask_number(mask,n).is_some_and(|v| v.is_keyed()))
+        })
+        || doc_view::chain(&clip.effects).into_iter().chain(doc_view::chain(&clip.filters))
+            .any(|effect|effect.params.values().any(|param| !param.keys.is_empty()))
+        || clip.cut_in.as_ref().is_some_and(|cut|cut.effect.params.values().any(|param| !param.keys.is_empty()))
+}
+
 /// Turn the copy's editable keyframes into constants at the displayed frame.
 /// The original clip is never touched, and procedural effects and speed
 /// maps remain intact so that the overlay stays in sync with the footage.

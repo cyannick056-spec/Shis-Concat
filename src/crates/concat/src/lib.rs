@@ -943,6 +943,8 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         state.shis_fish_generate(key.to_string(),voice.to_string(),text.to_string(),paid,speed);
     }));
     editor.on_shis_fish_action(on_window!(|state,action:SharedString,id:SharedString,name:SharedString|{state.shis_fish_action(action.as_str(),id.as_str(),name.as_str());}));
+    editor.on_shis_crop_close(on_window!(|state| { state.close_visual_crop(); }));
+    editor.on_shis_crop_apply(on_window!(|state,l:i32,t:i32,r:i32,b:i32,keep:bool| { state.apply_visual_crop(l,t,r,b,keep); }));
     editor.on_shis_track_frame(on_window!(|state, seconds: f32| { state.shis_track_frame(seconds); }));
     editor.on_shis_track_analyse(on_window!(|state, options: ShisTrackOptions| { state.shis_track_analyse(options); }));
     editor.on_shis_track_apply(on_window!(|state, options: ShisTrackOptions| { state.shis_track_apply(options); }));
@@ -2169,6 +2171,14 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                     state.publish(&app,&shell.models);
                 }
                 handled=true;return;
+            }
+            if app.global::<Editor>().get_shis_crop_data().open {
+                if chord.as_deref()==Some("escape") {
+                    let mut state=shell.studio.borrow_mut();state.close_visual_crop();state.publish(&app,&shell.models);
+                }
+                // Let numeric fields and normal modal controls handle other keys;
+                // do not dispatch timeline shortcuts while the crop window is open.
+                return;
             }
             if app.global::<Editor>().get_shis_track_data().open {
                 if chord.as_deref()==Some("escape") && !app.global::<Editor>().get_shis_track_data().busy {

@@ -355,7 +355,7 @@ fn set_field(clip: &mut Item, kind: Kind, field: ClipField, value: f64, at: Tick
                 ClipField::CropRight => &mut crop.right,
                 _ => &mut crop.bottom,
             };
-            *edge = value.clamp(0.0, 0.9);
+            *edge = value.clamp(0.0, 0.999999);
             clip.picture.crop = tidy_crop(crop);
         }
         ClipField::FadeIn => {
@@ -404,7 +404,7 @@ fn set_field(clip: &mut Item, kind: Kind, field: ClipField, value: f64, at: Tick
 /// A crop as an item holds it: two opposite edges always leaving some of
 /// the picture between them, and none at all when nothing is cut.
 fn tidy_crop(mut crop: model::Crop) -> Option<model::Crop> {
-    const MOST: f64 = 0.95;
+    const MOST: f64 = 0.999999;
     for (a, b) in [
         (&mut crop.left, &mut crop.right),
         (&mut crop.top, &mut crop.bottom),
