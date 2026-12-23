@@ -3343,10 +3343,8 @@ fn sync_full_screen(app: &App, studio: &mut Studio) {
     });
 }
 
-/// Adds a pane of `kind` beside the largest seat: to its right when that
-/// seat is wide enough to halve across, else below it.
-pub(crate) /// Reveal a panel in its existing tab, or restore it without changing the sequence.
-fn show_pane(state:&mut Studio,kind:PaneKind){
+/// Reveal a panel in its existing tab, or restore it without changing the sequence.
+pub(crate) fn show_pane(state:&mut Studio,kind:PaneKind){
     if let Some(path)=state.dock.path_of(kind){state.dock.select_tab(&path,kind);return;}
     if kind==PaneKind::Timeline {
         let old=std::mem::replace(&mut state.dock,Dock::Leaf(PaneKind::Timeline));
@@ -3357,7 +3355,9 @@ fn show_pane(state:&mut Studio,kind:PaneKind){
     } else {add_pane(state,kind);}
 }
 
-fn add_pane(state: &mut Studio, kind: PaneKind) {
+/// Adds a pane of `kind` beside the largest seat: to its right when that
+/// seat is wide enough to halve across, else below it.
+pub(crate) fn add_pane(state: &mut Studio, kind: PaneKind) {
     let seats = state.dock_layout().seats;
     let Some(biggest) = seats
         .iter()
