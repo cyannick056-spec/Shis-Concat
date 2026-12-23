@@ -285,6 +285,18 @@ pub(super) fn move_copy(
     edits
 }
 
+/// First visible, unlocked, ordinary lane above the source where its
+/// exact interval is free. The caller makes a new top lane if needed.
+pub(super) fn overlay_lane(doc:&Doc, source:&Item, locked:impl Fn(LaneId)->bool)->Option<LaneId>{
+    let lanes=doc_view::lanes(doc);
+    let at=lanes.iter().position(|lane|*lane==source.lane)?;
+    lanes.into_iter().skip(at+1).find(|lane|{
+        !locked(*lane)
+            && doc_view::lane(doc,*lane).is_some_and(|l|l.visible&&l.captions.is_none())
+            && doc_view::is_free(doc,*lane,source.start,source.len,&[])
+    })
+}
+
 /// The edits that make `copy` like `source` in everything but its place
 /// and its footage, its keys moved by `shift` onto its own content time.
 /// The whole of it goes, not a list of fields: masks, cutouts,
@@ -844,6 +856,61 @@ impl Studio {
             session.end_gesture();
         }
         self.selection = copies.into_iter().take(1).collect();
+    }
+
+    /// Visual overlay: duplicate the right-click target at its exact
+    /// start on a higher lane, leaving all existing clips in place.
+    /// The overlay is muted by default to avoid doubling game audio.
+    pub(super) fn duplicate_above(&mut self,id:&str){
+        self.flush_commit();
+        let Some(source)=self.clip(id).cloned() else{return;};
+        if self.clip_locked(id,source.lane)||!matches!(self.kind(&source),Kind::Video|Kind::Image){
+            self.notify("Selecciona un video o imagen desbloqueado.",true);return;
+        }
+        let old_selection=self.selection.clone();
+        let gesture=Some("duplicate-above");
+        let free=overlay_lane(self.doc(),&source,|lane|self.lane_locked(lane));
+        let mut created_lane=None;
+        let lane=if let Some(lane)=free{lane}else{
+            let Some(lane)=self.apply_in(gesture,Command::AddTrack{bottom:false})
+                .and_then(|id|id.typed::<LaneId>()) else {
+                    if let Some(session)=self.session.as_mut(){session.end_gesture();}
+                    return;
+                };
+            created_lane=Some(lane);lane
+        };
+        // The existing whole-copy route preserves source in-point, speed
+        // map, masks, transforms, keyframes and effects with reminted ids.
+        let copy=self.place_copy(&source,lane,source.start,gesture);
+        let success=copy.as_ref().is_some_and(|copy|self.clip(copy).is_some_and(|item|
+            item.lane==lane&&item.start==source.start&&item.len==source.len&&item.offset==source.offset));
+        if success{
+            if let Some(copy)=copy{
+                if let Some(item)=doc_view::parse::<ItemId>(&copy){
+                    self.apply_in(gesture,Command::UpdateClip{item,patch:ItemPatch{
+                        name:Some(format!("{} · copia encima",source.name)),muted:Some(true),..ItemPatch::default()
+                    }});
+                }
+                self.selection=vec![copy];
+            }
+            self.transition_selected=None;
+            if self.playhead<doc_view::start_s(&source) as f32||self.playhead>=doc_view::end_s(&source) as f32{
+                self.pause();self.seek(doc_view::start_s(&source) as f32);
+            }
+            self.notify("Copia sincronizada encima · audio silenciado.",false);
+        }else{
+            if let Some(item)=copy.as_ref().and_then(|copy|doc_view::parse::<ItemId>(copy)){
+                self.apply_in(gesture,Command::RemoveClips{items:vec![item],ripple:false});
+            }
+            if let Some(lane)=created_lane{
+                if doc_view::on_lane(self.doc(),lane).next().is_none(){
+                    self.apply_in(gesture,Command::RemoveTrack{lane});
+                }
+            }
+            self.selection=old_selection;
+            self.notify("No se pudo crear una copia sincronizada.",true);
+        }
+        if let Some(session)=self.session.as_mut(){session.end_gesture();}
     }
 
     /// Copy: the selected clips, or `anchor` alone when it is not among

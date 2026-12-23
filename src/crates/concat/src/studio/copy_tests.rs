@@ -15,7 +15,7 @@ use concat_doc::model::{
 };
 use concat_doc::{Document, Tick, TickDur};
 
-use super::menus::{lay_copy, match_commands, move_copy, shape_copy};
+use super::menus::{lay_copy, match_commands, move_copy, overlay_lane, shape_copy};
 use crate::doc_view::{self, bench::Bench};
 
 /// Seconds a length may be off by and still be the same: well under a
@@ -677,4 +677,34 @@ fn a_whole_copy_is_untied() {
         doc_view::time_map(&copy),
         Some(TimeMap::Linear { .. })
     ));
+}
+
+/// Overlay uses a free higher lane without nudging its start or replacing
+/// a clip already there, and preserves the trimmed and sped source.
+#[test]
+fn overlay_copy_keeps_exact_gameplay_timing(){
+    let mut copier=Copier::new(MediaKind::Video,12.0);
+    let original=copier.lay(2.0);
+    copier.trim(original,Edge::Head,1.0);
+    copier.trim(original,Edge::Tail,-1.0);
+    copier.speed(original,1.5);
+    let source=copier.clip(original);
+    let lanes=doc_view::lanes(copier.doc());
+    let row=lanes.iter().position(|lane|*lane==source.lane).unwrap();
+    let first=lanes.get(row+1).copied().unwrap_or_else(||copier.other_lane());
+    let second=copier.other_lane();
+    let media=copier.media;
+    copier.bench.add_clip(media,first,doc_view::start_s(&source));
+    let lane=overlay_lane(copier.doc(),&source,|_|false).expect("a free visible lane above");
+    assert_ne!(lane,first);
+    assert!(doc_view::is_free(copier.doc(),lane,source.start,source.len,&[]));
+    assert!(overlay_lane(copier.doc(),&source,|l|l==lane).is_none_or(|l|l!=lane));
+    let copy=copier.copy_whole(original,lane,doc_view::start_s(&source));
+    let actual=copier.clip(copy);
+    assert_eq!(actual.start,source.start);
+    assert_eq!(actual.len,source.len);
+    assert_eq!(actual.offset,source.offset);
+    assert_same_footage(&actual,&source);
+    assert_eq!(copier.clip(original),source,"original was not edited");
+    assert!(doc_view::lanes(copier.doc()).contains(&second));
 }

@@ -2205,6 +2205,13 @@ impl Studio {
                 !locked,
             ),
             action(
+                "shis-duplicate-above",
+                "Duplicar encima".into(),
+                Glyph::Copy,
+                "",
+                !locked && matches!(kind,Kind::Video|Kind::Image),
+            ),
+            action(
                 "paste",
                 t("studio.paste"),
                 Glyph::Plus,
