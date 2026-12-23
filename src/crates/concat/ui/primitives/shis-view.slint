@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Shared inspection-only controls. All geometry describes the source view,
+// never a clip transform or tracking/keyframe parameter.
+
+export component ShisViewInput inherits TouchArea {
+    in property <length> content-x;
+    in property <length> content-y;
+    in property <length> content-w;
+    in property <length> content-h;
+    in property <length> fit-w;
+    in property <length> fit-h;
+    in property <float> max-zoom:20;
+    in-out property <float> zoom:1;
+    in-out property <float> pan-u:0.5;
+    in-out property <float> pan-v:0.5;
+    in property <bool> space-held:false;
+    in property <bool> pan-mode:false;
+    in property <bool> edit-enabled:true;
+    callback view-focus();
+    callback edit-start();
+    callback edit-move();
+    callback edit-finish();
+    callback edit-cancel();
+    property <bool> panning:false;
+    property <bool> editing:false;
+    property <bool> middle:false;
+    property <bool> moved-far:false;
+    property <bool> tap-window:false;
+    property <length> from-x;
+    property <length> from-y;
+    property <length> tap-x;
+    property <length> tap-y;
+    property <float> origin-u;
+    property <float> origin-v;
+    property <float> next-zoom;
+    property <float> cursor-u;
+    property <float> cursor-v;
+    mouse-cursor:root.panning?MouseCursor.grabbing:root.pan-mode||root.space-held?MouseCursor.move:MouseCursor.crosshair;
+    Timer { interval:350ms;running:root.tap-window;triggered=>{root.tap-window=false;} }
+    public function reset-view() {
+        root.zoom=1;root.pan-u=0.5;root.pan-v=0.5;root.tap-window=false;
+    }
+    function zoom-here(factor:float) {
+        root.cursor-u=Math.max(0,Math.min(1,(root.mouse-x - root.content-x)/Math.max(1px,root.content-w)));
+        root.cursor-v=Math.max(0,Math.min(1,(root.mouse-y - root.content-y)/Math.max(1px,root.content-h)));
+        root.next-zoom=Math.max(1,Math.min(root.max-zoom,root.zoom*factor));
+        root.pan-u=Math.max(0,Math.min(1,root.cursor-u+(root.width/2 - root.mouse-x)/Math.max(1px,root.fit-w*root.next-zoom)));
+        root.pan-v=Math.max(0,Math.min(1,root.cursor-v+(root.height/2 - root.mouse-y)/Math.max(1px,root.fit-h*root.next-zoom)));
+        root.zoom=root.next-zoom;
+    }
+    function pan-by(dx:length,dy:length) {
+        root.pan-u=Math.max(0,Math.min(1,(root.width/2 - root.content-x - dx)/Math.max(1px,root.content-w)));
+        root.pan-v=Math.max(0,Math.min(1,(root.height/2 - root.content-y - dy)/Math.max(1px,root.content-h)));
+    }
+    scroll-event(event)=>{
+        if(root.panning||root.editing){return EventResult.accept;}
+        if(event.modifiers.control||event.modifiers.meta){
+            root.zoom-here(Math.max(0.5,Math.min(2,Math.pow(1.0025,event.delta-y/1px))));
+        }else if(event.modifiers.shift && event.delta-x==0px){root.pan-by(event.delta-y,0px);}
+        else{root.pan-by(event.delta-x,event.delta-y);}
+        return EventResult.accept;
+    }
+    pointer-event(event)=>{
+        if(event.kind==PointerEventKind.down){
+            if(root.panning||root.editing){return;}
+            if(event.button==PointerEventButton.middle || (event.button==PointerEventButton.left && (event.modifiers.alt||root.space-held||root.pan-mode))){
+                root.view-focus();
+                root.panning=true;root.middle=event.button==PointerEventButton.middle;root.moved-far=false;
+                root.from-x=root.mouse-x;root.from-y=root.mouse-y;
+                root.origin-u=(root.width/2 - root.content-x)/Math.max(1px,root.content-w);
+                root.origin-v=(root.height/2 - root.content-y)/Math.max(1px,root.content-h);
+            }else if(event.button==PointerEventButton.left && root.edit-enabled){
+                root.view-focus();root.editing=true;root.edit-start();
+            }
+        }else if(event.kind==PointerEventKind.up){
+            if(root.panning && ((root.middle&&event.button==PointerEventButton.middle)||(!root.middle&&event.button==PointerEventButton.left))){
+                root.panning=false;
+                if(root.middle && !root.moved-far){
+                    if(root.tap-window && Math.abs(root.mouse-x - root.tap-x)<12px && Math.abs(root.mouse-y - root.tap-y)<12px){
+                        root.reset-view();
+                    }else{
+                        root.tap-x=root.mouse-x;root.tap-y=root.mouse-y;root.tap-window=true;
+                    }
+                }else{root.tap-window=false;}
+            }else if(root.editing && event.button==PointerEventButton.left){root.editing=false;root.edit-finish();}
+        }else if(event.kind==PointerEventKind.cancel){
+            root.panning=false;root.tap-window=false;
+            if(root.editing){root.editing=false;root.edit-cancel();}
+        }
+    }
+    moved=>{
+        if(root.panning){
+            if(Math.abs(root.mouse-x - root.from-x)>3px||Math.abs(root.mouse-y - root.from-y)>3px){root.moved-far=true;}
+            root.pan-u=Math.max(0,Math.min(1,root.origin-u - (root.mouse-x - root.from-x)/Math.max(1px,root.content-w)));
+            root.pan-v=Math.max(0,Math.min(1,root.origin-v - (root.mouse-y - root.from-y)/Math.max(1px,root.content-h)));
+        }else if(root.editing){root.edit-move();}
+    }
+}
+
+/// Mini-map shows the visible part of the source and permits positioning
+/// the inspection viewport, without editing the crop or target.
+export component ShisNavigator inherits Rectangle {
+    in property <image> source;
+    in property <float> aspect:1;
+    in property <length> image-x;
+    in property <length> image-y;
+    in property <length> image-w;
+    in property <length> image-h;
+    in property <length> viewport-w;
+    in property <length> viewport-h;
+    in-out property <float> pan-u:0.5;
+    in-out property <float> pan-v:0.5;
+    property <float> u0:Math.max(0,Math.min(1,-root.image-x/Math.max(1px,root.image-w)));
+    property <float> v0:Math.max(0,Math.min(1,-root.image-y/Math.max(1px,root.image-h)));
+    property <float> u1:Math.max(0,Math.min(1,(root.viewport-w - root.image-x)/Math.max(1px,root.image-w)));
+    property <float> v1:Math.max(0,Math.min(1,(root.viewport-h - root.image-y)/Math.max(1px,root.image-h)));
+    background:#131415ee;border-width:1px;border-color:#ffffff90;border-radius:4px;clip:true;
+    map := Image {
+        source:root.source;image-fit:fill;
+        width:Math.min(parent.width - 4px,(parent.height - 4px)*root.aspect);
+        height:self.width/Math.max(0.01,root.aspect);x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;
+    }
+    Rectangle {
+        x:map.x+map.width*root.u0;y:map.y+map.height*root.v0;
+        width:Math.max(1px,map.width*(root.u1 - root.u0));height:Math.max(1px,map.height*(root.v1 - root.v0));
+        background:#d8fb6330;border-width:1.5px;border-color:#d8fb63;
+    }
+    TouchArea {
+        mouse-cursor:move;
+        function position(){
+            root.pan-u=Math.max(0,Math.min(1,(self.mouse-x - map.x)/Math.max(1px,map.width)));
+            root.pan-v=Math.max(0,Math.min(1,(self.mouse-y - map.y)/Math.max(1px,map.height)));
+        }
+        clicked=>{self.position();}
+        moved=>{if(self.pressed){self.position();}}
+    }
+}

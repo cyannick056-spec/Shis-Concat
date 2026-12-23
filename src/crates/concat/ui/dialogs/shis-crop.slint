@@ -2,6 +2,7 @@
 import { Theme } from "../theme/theme.slint";
 import { Glyph } from "../icons.slint";
 import { Editor, ShisCropData } from "../editor.slint";
+import { ShisViewInput, ShisNavigator } from "../primitives/shis-view.slint";
 import { Modal, Button } from "../primitives/modal.slint";
 import { Slider, SpinBox, CheckBox } from "std-widgets.slint";
 
@@ -37,7 +38,15 @@ export component ShisCropDialog inherits Modal {
     property <bool> keep-place:true;
     property <float> aspect:1.0 * root.sw / root.sh;
     property <bool> valid:root.right>root.left && root.bottom>root.top;
+    property <bool> space-pan:false;
+    crop-keys := FocusScope {
+        horizontal-stretch:1;vertical-stretch:1;
+        focus-on-tab-navigation:false;
+        init=>{self.focus();}
+        key-pressed(event)=>{if(event.text==" "){root.space-pan=true;return accept;}return reject;}
+        key-released(event)=>{if(event.text==" "){root.space-pan=false;return accept;}return reject;}
     VerticalLayout {
+        width:parent.width;height:parent.height;
         padding:14px;spacing:8px;
         HorizontalLayout {
             Text { text:root.data.name; color:Theme.fg; font-weight:Theme.weight-title; overflow:elide; horizontal-stretch:1; }
@@ -93,9 +102,13 @@ export component ShisCropDialog inherits Modal {
                         x:parent.width*side-x - 4px;y:parent.height - 4px;width:8px;height:8px;background:#d8fb63;border-radius:2px;
                     }
                 }
-                hit := TouchArea {
+                hit := ShisViewInput {
                     enabled:root.data.ready;
-                    mouse-cursor:root.mode==0?crosshair:move;
+                    zoom<=>root.zoom;pan-u<=>root.pan-u;pan-v<=>root.pan-v;max-zoom:20;
+                    content-x:picture.x;content-y:picture.y;content-w:picture.width;content-h:picture.height;
+                    fit-w:view.base-w;fit-h:view.base-h;
+                    space-held:root.space-pan;pan-mode:root.mode==2;
+                    view-focus=>{crop-keys.focus();}
                     property <int> sx;
                     property <int> sy;
                     property <int> old-left;
@@ -104,16 +117,11 @@ export component ShisCropDialog inherits Modal {
                     property <int> old-bottom;
                     property <int> edge-x;
                     property <int> edge-y;
-                    property <float> old-pan-u;
-                    property <float> old-pan-v;
                     property <bool> moving;
                     function px-x()->int {return Math.round(Math.max(0,Math.min(root.sw,(self.mouse-x - picture.x)/Math.max(1px,picture.width)*root.sw)));}
                     function px-y()->int {return Math.round(Math.max(0,Math.min(root.sh,(self.mouse-y - picture.y)/Math.max(1px,picture.height)*root.sh)));}
                     function edit() {
-                        if (root.mode==2) {
-                            root.pan-u=Math.max(0,Math.min(1,self.old-pan-u - (self.mouse-x - self.pressed-x)/Math.max(1px,picture.width)));
-                            root.pan-v=Math.max(0,Math.min(1,self.old-pan-v - (self.mouse-y - self.pressed-y)/Math.max(1px,picture.height)));
-                        } else if (root.mode==0) {
+                        if (root.mode==0) {
                             root.left=Math.min(root.sw - 1,Math.min(self.sx,self.px-x()));
                             root.top=Math.min(root.sh - 1,Math.min(self.sy,self.px-y()));
                             root.right=Math.max(root.left+1,Math.max(self.sx,self.px-x()));
@@ -132,11 +140,9 @@ export component ShisCropDialog inherits Modal {
                             }
                         }
                     }
-                    pointer-event(event)=>{
-                        if (event.kind==PointerEventKind.down) {
+                    edit-start=>{
                             self.sx=self.px-x();self.sy=self.px-y();
                             self.old-left=root.left;self.old-top=root.top;self.old-right=root.right;self.old-bottom=root.bottom;
-                            self.old-pan-u=root.pan-u;self.old-pan-v=root.pan-v;
                             self.edge-x=0;self.edge-y=0;self.moving=false;
                             if(root.mode==1) {
                                 if(self.mouse-y>=frame.y - 10px && self.mouse-y<=frame.y+frame.height+10px) {
@@ -150,13 +156,16 @@ export component ShisCropDialog inherits Modal {
                                 self.moving=self.edge-x==0 && self.edge-y==0 && self.sx>=root.left && self.sx<=root.right && self.sy>=root.top && self.sy<=root.bottom;
                             }
                             if(root.mode==0){self.edit();}
-                        }
-                        if(event.kind==PointerEventKind.up){
-                            self.edit();
-                            if(root.mode==0){root.mode=1;}
-                        }
                     }
-                    moved=>{if(self.pressed){self.edit();}}
+                    edit-move=>{self.edit();}
+                    edit-finish=>{self.edit();if(root.mode==0){root.mode=1;}}
+                    edit-cancel=>{root.left=self.old-left;root.top=self.old-top;root.right=self.old-right;root.bottom=self.old-bottom;}
+                }
+                if root.zoom>1.01 && root.data.ready: ShisNavigator {
+                    x:parent.width - self.width - 8px;y:parent.height - self.height - 8px;
+                    width:110px;height:72px;source:root.data.source;aspect:root.aspect;
+                    image-x:picture.x;image-y:picture.y;image-w:picture.width;image-h:picture.height;
+                    viewport-w:view.width;viewport-h:view.height;pan-u<=>root.pan-u;pan-v<=>root.pan-v;
                 }
                 if root.data.loading: Rectangle {background:#00000088;Text{text:"Cargando fotograma original…";color:#ffffff;horizontal-alignment:center;vertical-alignment:center;}}
                 if root.data.error!="": Text {text:root.data.error;color:#ffffff;wrap:word-wrap;horizontal-alignment:center;vertical-alignment:center;}
@@ -171,7 +180,7 @@ export component ShisCropDialog inherits Modal {
                 PixelField {label:"Abajo · Y";minimum:Math.min(root.sh,root.top+1);maximum:root.sh;value<=>root.bottom;}
                 Button {label:"Restablecer recorte";enabled:root.data.ready;clicked=>{root.left=0;root.top=0;root.right=root.sw;root.bottom=root.sh;root.mode=0;}}
                 CheckBox {text:"Mantener encuadre original";checked<=>root.keep-place;}
-                Text {text:"La lupa solo modifica esta ventana. El recorte puede conservar hasta un píxel por lado.";color:Theme.fg-muted;font-size:Theme.fs-sm;wrap:word-wrap;}
+                Text {text:"Ctrl + rueda: lupa · Rueda presionada, Espacio o Alt + arrastrar: mover vista · Doble clic rueda: restablecer.\nLa lupa no modifica el video.";color:Theme.fg-muted;font-size:Theme.fs-sm;wrap:word-wrap;}
                 Rectangle {vertical-stretch:1;}
             }
         }
@@ -180,5 +189,6 @@ export component ShisCropDialog inherits Modal {
             Rectangle {horizontal-stretch:1;}
             Button {label:"Aplicar recorte";primary:true;large:true;enabled:root.data.ready&&root.valid;clicked=>{Editor.shis-crop-apply(root.left,root.top,root.right,root.bottom,root.keep-place);}}
         }
+    }
     }
 }

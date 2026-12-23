@@ -1108,6 +1108,6 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Shis-Concat-0.2.14-Visual-Crop-Keyframes-Windows-x64-Portable
+          name: Shis-Concat-0.2.14-Mouse-Navigation-Windows-x64-Portable
           path: stage/Concat-*-windows-x86_64/*
           if-no-files-found: error

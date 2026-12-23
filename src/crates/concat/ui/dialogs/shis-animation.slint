@@ -2,6 +2,7 @@
 import { Theme } from "../theme/theme.slint";
 import { Glyph } from "../icons.slint";
 import { Editor, ShisAnimPoint, ShisAnimData } from "../editor.slint";
+import { ShisViewInput } from "../primitives/shis-view.slint";
 import { Modal, Button } from "../primitives/modal.slint";
 import { Slider, ScrollView, CheckBox, LineEdit } from "std-widgets.slint";
 
@@ -31,6 +32,9 @@ export component ShisAnimationDialog inherits Modal {
     property <ShisAnimPoint> current:Editor.shis-animation-current;
     property <ShisAnimPoint> point:root.data.points.length>0 ? root.data.points[Math.max(0,Math.min(root.data.focused,root.data.points.length - 1))] : root.current;
     property <float> phase:0;
+    property <float> inspect-zoom:1;
+    property <float> inspect-u:0.5;
+    property <float> inspect-v:0.5;
     property <bool> playing:false;
     property <bool> recording:false;
     property <bool> trajectory:false;
@@ -128,11 +132,15 @@ export component ShisAnimationDialog inherits Modal {
             VerticalLayout {
                 horizontal-stretch:1;spacing:6px;
                 Text{text:"Vista de animación";color:Theme.fg;font-weight:Theme.weight-title;}
-                Rectangle {
+                anim-view := Rectangle {
                     vertical-stretch:1;background:#202124;clip:true;border-radius:Theme.r;
+                    property <length> base-w:Math.min(self.width,self.height*Math.max(0.01,root.data.aspect));
+                    property <length> base-h:self.base-w/Math.max(0.01,root.data.aspect);
                     canvas := Rectangle {
-                        width:Math.min(parent.width,parent.height*Math.max(0.01,root.data.aspect));
-                        height:self.width/Math.max(0.01,root.data.aspect);x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;
+                        width:anim-view.base-w*root.inspect-zoom;
+                        height:anim-view.base-h*root.inspect-zoom;
+                        x:self.width<=parent.width?(parent.width - self.width)/2:Math.max(parent.width - self.width,Math.min(0px,parent.width/2 - root.inspect-u*self.width));
+                        y:self.height<=parent.height?(parent.height - self.height)/2:Math.max(parent.height - self.height,Math.min(0px,parent.height/2 - root.inspect-v*self.height));
                         clip:true;background:#101115;
                         Image {
                             source:root.data.image;image-fit:fill;
@@ -152,21 +160,31 @@ export component ShisAnimationDialog inherits Modal {
                             width:8px;height:8px;background:root.data.focused==i?Theme.accent:#ffffff99;border-radius:4px;
                         }
                         Rectangle {x:parent.width*(0.5+root.current.x) - 9px;y:parent.height*(0.5+root.current.y) - 9px;width:18px;height:18px;border-radius:9px;border-width:2px;border-color:Theme.accent;}
-                        TouchArea {
-                            mouse-cursor:crosshair;
-                            property <float> start-x;property <float> start-y;
-                            function pos(){root.set-position(self.start-x+(self.mouse-x - self.pressed-x)/Math.max(1px,self.width),self.start-y+(self.mouse-y - self.pressed-y)/Math.max(1px,self.height));}
-                            pointer-event(event)=>{
-                                if(event.kind==PointerEventKind.down){
-                                    animation-keys.focus();self.start-x=root.recording?root.record-x:root.current.x;self.start-y=root.recording?root.record-y:root.current.y;
-                                    if(!root.recording){Editor.shis-animation-action("gesture-start",0,0,"");}
-                                }
-                                if(event.kind==PointerEventKind.up){if(!root.recording){Editor.shis-animation-action("gesture-end",0,0,"");}}
-                            }
-                            moved=>{if(self.pressed){self.pos();}}
-                        }
                         if root.data.loading: Text{text:"Cargando referencia…";color:#ffffff;horizontal-alignment:center;vertical-alignment:center;}
                     }
+                    ShisViewInput {
+                        zoom<=>root.inspect-zoom;pan-u<=>root.inspect-u;pan-v<=>root.inspect-v;max-zoom:12;
+                        content-x:canvas.x;content-y:canvas.y;content-w:canvas.width;content-h:canvas.height;
+                        fit-w:anim-view.base-w;fit-h:anim-view.base-h;
+                        edit-enabled:!root.data.loading;
+                        view-focus=>{animation-keys.focus();}
+                        property <float> start-x;
+                        property <float> start-y;
+                        property <bool> valid-start;
+                        function pos(){if(self.valid-start){root.set-position(self.start-x+(self.mouse-x - self.pressed-x)/Math.max(1px,canvas.width),self.start-y+(self.mouse-y - self.pressed-y)/Math.max(1px,canvas.height));}}
+                        edit-start=>{
+                            self.valid-start=self.mouse-x>=canvas.x&&self.mouse-x<=canvas.x+canvas.width&&self.mouse-y>=canvas.y&&self.mouse-y<=canvas.y+canvas.height;
+                            self.start-x=root.recording?root.record-x:root.current.x;self.start-y=root.recording?root.record-y:root.current.y;
+                            if(self.valid-start&&!root.recording){Editor.shis-animation-action("gesture-start",0,0,"");}
+                        }
+                        edit-move=>{self.pos();}
+                        edit-finish=>{if(self.valid-start&&!root.recording){Editor.shis-animation-action("gesture-end",0,0,"");}self.valid-start=false;}
+                        edit-cancel=>{if(self.valid-start&&!root.recording){Editor.shis-animation-action("gesture-end",0,0,"");}self.valid-start=false;}
+                    }
+                }
+                HorizontalLayout {
+                    Text{text:"Lupa de vista: \{Math.round(root.inspect-zoom*100)}% · Ctrl + rueda · Alt o rueda presionada para mover";color:Theme.fg-muted;font-size:Theme.fs-sm;horizontal-stretch:1;vertical-alignment:center;}
+                    Button{label:"Restablecer vista";clicked=>{root.inspect-zoom=1;root.inspect-u=0.5;root.inspect-v=0.5;}}
                 }
                 Text{text:root.advanced?"Vista del fotograma muestreada, sin otras capas. La grabación comprime clips de más de 30 s.":"1. Mueve el cabezal.  2. Arrastra la imagen o cambia el zoom.  3. Repite en otro momento. Cada cambio crea un punto.";color:Theme.fg-muted;font-size:Theme.fs-sm;wrap:word-wrap;}
                 HorizontalLayout {
