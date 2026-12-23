@@ -708,3 +708,31 @@ fn overlay_copy_keeps_exact_gameplay_timing(){
     assert_eq!(copier.clip(original),source,"original was not edited");
     assert!(doc_view::lanes(copier.doc()).contains(&second));
 }
+
+#[test]
+fn overlay_without_keys_holds_the_visible_frame_and_keeps_source(){
+    use concat_doc::commands::KeyProperty;
+    let mut copier=Copier::new(MediaKind::Video,10.0);
+    let original=copier.lay(2.0);
+    let at=doc_view::tick(5.0);
+    for (time,value) in [(0.0,1.0),(6.0,2.0)]{
+        copier.run(Command::SetClipKey{
+            item:original,property:KeyProperty::Scale,
+            at:doc_view::tick(time),value,ease:concat_doc::model::Ease::LINEAR,
+        });
+    }
+    let source=copier.clip(original);
+    let lane=copier.other_lane();
+    let copy=copier.copy_whole(original,lane,doc_view::start_s(&source));
+    let before=copier.clip(copy);
+    let reference=doc_view::content_at(&before,at);
+    let expected=doc_view::value_at(&before.picture.scale,reference);
+    let commands=super::menus::freeze_copy_keys(copy,&before,reference);
+    copier.bench.apply(&Command::Batch{commands});
+    let actual=copier.clip(copy);
+    assert!(actual.picture.scale.keys.is_empty());
+    assert!(near(actual.picture.scale.value,expected));
+    assert_eq!(actual.start,source.start);
+    assert_same_footage(&actual,&source);
+    assert_eq!(copier.clip(original),source);
+}

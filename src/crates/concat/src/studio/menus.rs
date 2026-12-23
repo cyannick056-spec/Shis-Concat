@@ -7,6 +7,78 @@ use concat_doc::model::TimeMap;
 
 use super::*;
 
+/// Turn the copy's editable keyframes into constants at the displayed frame.
+/// The original clip is never touched, and procedural effects and speed
+/// maps remain intact so that the overlay stays in sync with the footage.
+pub(super) fn freeze_copy_keys(item: ItemId, clip: &Item, at: Tick) -> Vec<Command> {
+    use concat_doc::commands::KeyProperty;
+    let mut edits: Vec<Command> = doc_view::KEY_PROPERTIES.iter()
+        .filter(|&&property| doc_view::animated(clip, property).is_keyed())
+        .map(|&property| Command::ClearClipKeys { item, property })
+        .collect();
+    let sample = |property| {
+        let number = doc_view::animated(clip, property);
+        number.is_keyed().then(|| doc_view::value_at(number, at))
+    };
+    edits.push(Command::SetClipTransform {
+        item,
+        offset_x: sample(KeyProperty::OffsetX),
+        offset_y: sample(KeyProperty::OffsetY),
+        rotation: sample(KeyProperty::Rotation),
+        scale: sample(KeyProperty::Scale),
+        stretch_x: sample(KeyProperty::StretchX),
+        stretch_y: sample(KeyProperty::StretchY),
+    });
+    let freeze_effect = |effect: &mut model::Effect| {
+        let mut changed = false;
+        for param in effect.params.values_mut() {
+            if let Some(value) = doc_view::keys_at(&param.keys, at) {
+                param.value = Some(value);
+                param.keys.clear();
+                changed = true;
+            }
+        }
+        changed
+    };
+    let freeze_chain = |chain: &[model::Entry<model::Effect>]| {
+        let mut effects = doc_view::chain_owned(chain);
+        let mut changed = false;
+        for effect in &mut effects {
+            changed |= freeze_effect(effect);
+        }
+        changed.then_some(effects)
+    };
+    let mut masks = doc_view::masks_owned(&clip.masks);
+    let mut changed = false;
+    for mask in &mut masks {
+        for number in doc_view::MASK_NUMBERS {
+            if let Some(held) = doc_view::mask_number_mut(mask, number) {
+                if held.is_keyed() {
+                    held.value = doc_view::value_at(held, at);
+                    held.keys.clear();
+                    changed = true;
+                }
+            }
+        }
+    }
+    let cut_in = clip.cut_in.clone().and_then(|mut cut| {
+        freeze_effect(&mut cut.effect).then_some(Some(cut))
+    });
+    edits.push(Command::UpdateClip {
+        item,
+        patch: ItemPatch {
+            opacity: sample(KeyProperty::Opacity),
+            volume: sample(KeyProperty::Volume),
+            filters: freeze_chain(&clip.filters),
+            effects: freeze_chain(&clip.effects),
+            masks: changed.then_some(masks),
+            cut_in,
+            ..ItemPatch::default()
+        },
+    });
+    edits
+}
+
 /// Which side of the playhead Delete Left and Delete Right take away.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PlayheadSide {
@@ -861,7 +933,7 @@ impl Studio {
     /// Visual overlay: duplicate the right-click target at its exact
     /// start on a higher lane, leaving all existing clips in place.
     /// The overlay is muted by default to avoid doubling game audio.
-    pub(super) fn duplicate_above(&mut self,id:&str){
+    pub(super) fn duplicate_above(&mut self,id:&str,without_keys:bool){
         self.flush_commit();
         let Some(source)=self.clip(id).cloned() else{return;};
         if self.clip_locked(id,source.lane)||!matches!(self.kind(&source),Kind::Video|Kind::Image){
@@ -869,6 +941,8 @@ impl Studio {
         }
         let old_selection=self.selection.clone();
         let gesture=Some("duplicate-above");
+        let time=doc_view::tick(f64::from(self.playhead));
+        let reference=if time>=source.start&&time<doc_view::end(&source){time}else{source.start};
         let free=overlay_lane(self.doc(),&source,|lane|self.lane_locked(lane));
         let mut created_lane=None;
         let lane=if let Some(lane)=free{lane}else{
@@ -887,9 +961,14 @@ impl Studio {
         if success{
             if let Some(copy)=copy{
                 if let Some(item)=doc_view::parse::<ItemId>(&copy){
-                    self.apply_in(gesture,Command::UpdateClip{item,patch:ItemPatch{
-                        name:Some(format!("{} · copia encima",source.name)),muted:Some(true),..ItemPatch::default()
+                    let mut commands=if without_keys{
+                        self.clip(&copy).map(|clip|freeze_copy_keys(item,clip,doc_view::content_at(clip,reference))).unwrap_or_default()
+                    }else{Vec::new()};
+                    commands.push(Command::UpdateClip{item,patch:ItemPatch{
+                        name:Some(format!("{} · {}",source.name,if without_keys{"copia sin keyframes"}else{"copia encima"})),
+                        muted:Some(true),..ItemPatch::default()
                     }});
+                    self.apply_in(gesture,Command::Batch{commands});
                 }
                 self.selection=vec![copy];
             }
@@ -897,7 +976,7 @@ impl Studio {
             if self.playhead<doc_view::start_s(&source) as f32||self.playhead>=doc_view::end_s(&source) as f32{
                 self.pause();self.seek(doc_view::start_s(&source) as f32);
             }
-            self.notify("Copia sincronizada encima · audio silenciado.",false);
+            self.notify(if without_keys{"Copia sincronizada sin keyframes · audio silenciado."}else{"Copia sincronizada encima · audio silenciado."},false);
         }else{
             if let Some(item)=copy.as_ref().and_then(|copy|doc_view::parse::<ItemId>(copy)){
                 self.apply_in(gesture,Command::RemoveClips{items:vec![item],ripple:false});

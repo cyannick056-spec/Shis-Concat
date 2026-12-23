@@ -2212,6 +2212,13 @@ impl Studio {
                 !locked && matches!(kind,Kind::Video|Kind::Image),
             ),
             action(
+                "shis-copy-no-keys",
+                "Copiar sin keyframes".into(),
+                Glyph::Copy,
+                "",
+                !locked && matches!(kind,Kind::Video|Kind::Image),
+            ),
+            action(
                 "paste",
                 t("studio.paste"),
                 Glyph::Plus,
