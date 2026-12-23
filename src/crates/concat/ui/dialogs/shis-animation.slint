@@ -155,7 +155,7 @@ export component ShisAnimationDialog inherits Modal {
                         TouchArea {
                             mouse-cursor:crosshair;
                             property <float> start-x;property <float> start-y;
-                            function pos(){root.set-position(self.start-x+(self.mouse-x-self.pressed-x)/Math.max(1px,self.width),self.start-y+(self.mouse-y-self.pressed-y)/Math.max(1px,self.height));}
+                            function pos(){root.set-position(self.start-x+(self.mouse-x - self.pressed-x)/Math.max(1px,self.width),self.start-y+(self.mouse-y - self.pressed-y)/Math.max(1px,self.height));}
                             pointer-event(event)=>{
                                 if(event.kind==PointerEventKind.down){
                                     animation-keys.focus();self.start-x=root.recording?root.record-x:root.current.x;self.start-y=root.recording?root.record-y:root.current.y;
